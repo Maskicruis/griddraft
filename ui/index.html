@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
 <title>GridDraft 网络图工作台</title>
-<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script>
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script>
 </head>
 <body>
 <header class="masthead">
   <div class="brand"><img src="griddraft.png" width="36" height="36" alt=""><div><strong>GridDraft</strong><small>网络图工作台</small></div></div>
   <div class="project-label"><strong id="title">网络图</strong><small id="dirty"></small></div>
-  <div class="actions"><button id="new">新建</button><button id="open">打开 JSON</button><button id="save">保存</button><button id="saveAs">另存</button><button id="export" class="primary">导出 SVG</button><button id="agentOpen">计划智能体</button><button id="settingsOpen">设置</button></div>
+  <div class="actions"><button id="new">新建</button><button id="open">打开 JSON</button><button id="save">保存</button><button id="saveAs">另存</button><button id="export" class="primary">导出 SVG</button><button id="planningOpen">工作面比选</button><button id="agentOpen">计划智能体</button><button id="settingsOpen">设置</button></div>
 </header>
 <main>
   <aside class="objects">
@@ -55,6 +55,42 @@
   <div id="auditResult" class="audit-body"></div>
 </dialog>
 <input id="excelFile" type="file" accept=".xlsx" hidden>
+<input id="durationFile" type="file" accept=".txt" hidden>
+<dialog id="planningDialog" class="planning-dialog" aria-labelledby="planningTitle">
+  <header class="service-head"><div><h2 id="planningTitle">施工资源与工作面比选</h2><small id="planningSource"></small></div><div class="actions"><button id="planningCurrent">使用当前网络</button><button id="planningDemo">27台演示</button><button id="planningClose">关闭</button></div></header>
+  <div class="planning-layout">
+    <section id="planningInputs" class="planning-inputs">
+      <div class="tabs"><button data-planning-tab="constraints" aria-pressed="true">边界与资源</button><button data-planning-tab="durations" aria-pressed="false">工期 TXT</button></div>
+      <section data-planning-panel="constraints">
+        <h3>目标与工作面边界</h3>
+        <div class="plan-fields"><label>候选工作面数量<input id="planFaces" placeholder="1,2,3,4,5"></label><label>优先目标<select id="planObjective"><option value="duration">工期优先</option><option value="cost">费用优先</option></select></label><label>最晚完成日 D<input id="planDue" type="number" min="0" placeholder="可留空"></label><label>费用上限 / 元<input id="planBudget" type="number" min="0" placeholder="可留空"></label><label>同一面转场 / 天<input id="planTransfer" type="number" min="0" value="0"></label><label>项目日管理费 / 元<input id="planOverhead" type="number" min="0" placeholder="未知留空，不计填0"></label><label>单面开办费 / 元<input id="planSetup" type="number" min="0" placeholder="未知留空，不计填0"></label><label>单面日费用 / 元<input id="planFaceDaily" type="number" min="0" placeholder="未知留空，不计填0"></label><label>风机入口工序代码<input id="planEntry" placeholder="自动使用项目模板入口"></label><label>工作面释放工序代码<input id="planRelease" placeholder="自动使用模板ready，避开并网汇合"></label></div>
+        <label class="inline-check"><input id="planEstimated" type="checkbox">允许占位工期演示（不作为正式项目推荐）</label>
+        <button id="planAllFaces">填入1至风机总数的全部候选</button>
+        <h3>全项目共享的人员与机械</h3>
+        <div class="plan-table-scroll"><table class="plan-input-table"><thead><tr><th>编号</th><th>名称</th><th>单位</th><th>上限</th><th>可用日D</th><th>日单价</th><th>计费口径</th><th></th></tr></thead><tbody id="planResources"></tbody></table></div>
+        <button id="planAddResource">＋ 人员/机械</button>
+        <h3>材料供应边界</h3>
+        <div class="plan-table-scroll"><table class="plan-input-table"><thead><tr><th>编号</th><th>名称</th><th>单位</th><th>D0可用量</th><th>单价</th><th>到货 D:数量</th><th></th></tr></thead><tbody id="planMaterials"></tbody></table></div>
+        <div class="actions"><button id="planAddMaterial">＋ 材料</button><button id="planSyncProfiles">更新下方资源列</button></div>
+        <p class="aside-note">如“20:100;40:200”表示D20到100、D40到200。材料按工序开始时扣减；混凝土可用供给配额粗估，不表示可长期库存。</p>
+        <h3>每道工序的资源需求</h3>
+        <p class="aside-note">“*”作为通用需求；“wind.blinding”对应所有风机垫层；“WT01.blinding”只覆盖该台。人员/机械填同时占用量，材料填一次用量。养护等工序可明确设0。资源上限不会自动缩短技术工期。</p>
+        <div class="plan-table-scroll"><table class="plan-input-table"><thead id="planProfileHead"></thead><tbody id="planProfiles"></tbody></table></div>
+        <div class="actions"><button id="planAddProfile">＋ 需求行</button><button id="planFromTasks">按当前工序展开需求行</button></div>
+      </section>
+      <section data-planning-panel="durations" hidden>
+        <h3>工期默认值与参考条目</h3><p id="durationPath" class="duration-path"></p><p id="durationSummary" class="aside-note"></p>
+        <div class="actions"><button id="durationEdit">编辑TXT</button><button id="durationReveal">文件位置</button><button id="durationChoose">导入TXT</button><button id="durationReload">重新读取</button></div>
+        <p class="aside-note">按工程、部位及来源行分别保留工期。REF条目仅作参考，不是原工作编号，也不生成依赖。汇总项不累计成明细工期。编辑后重新读取，再应用到当前图。</p>
+        <input id="durationSearch" type="search" placeholder="搜索垫层、围墙、来源行…" aria-label="搜索工期默认值">
+        <div class="duration-preview"><table><thead><tr><th>条目</th><th>工序</th><th>工日</th><th>性质</th><th>来源</th></tr></thead><tbody id="durationRows"></tbody></table></div>
+        <button id="durationApply" class="primary">应用默认值，保留手工修改</button>
+      </section>
+    </section>
+    <section class="planning-output"><div id="planningResults"><p class="aside-note">填写边界后进行方案比较。</p></div><div id="planningDetails"></div></section>
+  </div>
+  <footer class="planning-footer"><span id="planningStatus" role="status"></span><div class="actions"><button id="planningSave">约束写入当前计划</button><button id="planningExport" disabled>导出方案 JSON</button><button id="planningRun" class="primary">计算并比较工作面</button></div></footer>
+</dialog>
 <dialog id="excelDialog" class="excel-dialog" aria-labelledby="excelTitle">
   <header class="service-head"><div><h2 id="excelTitle">Excel 计划导入</h2><small id="excelFilename"></small></div><button id="excelClose">关闭</button></header>
   <div class="actions"><button id="excelChoose" class="primary">选择 .xlsx 文件</button><label>工作表 <select id="excelSheet"></select></label><button id="excelRestore">恢复上次导入</button><button id="excelSourceSave">保存原始资料</button></div>

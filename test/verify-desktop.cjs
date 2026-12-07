@@ -319,8 +319,38 @@ async function run(){
     await page.locator('#stage [data-node="FINISH"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('#stage [data-edge]').length===11);
     assert.equal(await page.locator('#properties select[name=to]').inputValue(),'FINISH');
+    const planBefore=await page.evaluate(()=>JSON.stringify(ui.graph));
+    await page.locator('#planningOpen').click();
+    await page.waitForFunction(()=>!planning.busy&&document.querySelector('#planningDialog').open);
+    await page.locator('#planningDemo').click();
+    await page.waitForFunction(()=>!planning.busy&&planning.demo);
+    await page.locator('#planFaces').fill('2,3');
+    await page.locator('#planningRun').click();
+    await page.waitForFunction(()=>planning.result?.scenarios.length===2&&!planning.busy);
+    assert.deepEqual(await page.evaluate(()=>planning.result.scenarios.map(s=>s.duration)),[147,103]);
+    assert.equal(await page.evaluate(()=>JSON.stringify(ui.graph)),planBefore);
+    await page.screenshot({path:path.join(output,'19-工作面资源方案比选.png')});
+    await page.locator('#planAllFaces').click();
+    await page.locator('#planningRun').click();
+    await page.waitForFunction(()=>planning.result?.scenarios.length===27&&!planning.busy);
+    assert.equal(await page.evaluate(()=>planning.result.recommended),'faces-6');
+    await page.locator('#planResources tr').first().locator('input[name=rate]').fill('');
+    assert.equal(await page.locator('#planningExport').isDisabled(),true);
+    await page.locator('#planningRun').click();
+    await page.waitForFunction(()=>planning.result&&!planning.busy);
+    assert.equal(await page.evaluate(()=>planning.result.recommended),null);
+    assert.ok(await page.locator('#planningResults').textContent().then(t=>t.includes('成本未齐')));
+    await page.locator('[data-planning-tab=durations]').click();
+    const durationFile=path.join(workspace,'测试工期.txt');
+    await fs.writeFile(durationFile,'[wind.blinding]\n名称=风机垫层\n工期=3\n来源=GUI测试输入\n[REF.R6]\n工程=substation\n名称=围墙垫层\n工期=3\n性质=工序候选\n[REF.R16]\n工程=substation\n名称=综合楼垫层\n工期=1\n性质=工序候选\n','utf8');
+    await page.locator('#durationFile').setInputFiles(process.env.GRIDDRAFT_REFERENCE_DURATION_TXT||durationFile);
+    await page.waitForFunction(()=>!planning.busy&&planning.catalog.catalog.records.some(r=>r.reference));
+    assert.equal(await page.evaluate(()=>planning.catalog.catalog.records.filter(r=>r.reference).length),process.env.GRIDDRAFT_REFERENCE_DURATION_TXT?191:2);
+    await page.locator('#durationSearch').fill('垫层');
+    await page.screenshot({path:path.join(output,'20-工期TXT与来源条目.png')});
+    await page.locator('#planningClose').click();
     assert.deepEqual(errors,[]);
-    const result={engineeringReference14Days:true,diagramRuleChecks:8,excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
+    const result={workingFaceComparison:true,all27Candidates:true,unknownCostBlocksRecommendation:true,comparisonPreservesSource:true,durationTextImport:true,engineeringReference14Days:true,diagramRuleChecks:8,excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
       multiTurnContext:true,draftPreview:true,pluginPlaceholder:true,timeScaledNetwork:true,structuralNetwork:true,
       workTableRecalculates:true, guiTimeline:true, drawAndConnect:true, positionUndo:true, criticalPathDays:34};
     await fs.writeFile(path.join(output,'gui-verification.json'),JSON.stringify(result,null,2),'utf8');

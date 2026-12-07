@@ -65,6 +65,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CLI failed to export demo SVG.' }
           $audit = & $cli audit (Join-Path $cliDirectory 'examples/engineering-reference.json')
           if ($LASTEXITCODE -ne 0 -or ($audit -join "`n" | ConvertFrom-Json).status -ne 'checks-passed') { throw 'Packaged CLI engineering audit failed.' }
+          & $cli plan (Join-Path $cliDirectory 'examples/workfaces-demo.json') --constraints (Join-Path $cliDirectory 'examples/workfaces-constraints.json') --out (Join-Path $env:RUNNER_TEMP 'workface-result.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI working-face scheduling failed.' }
+          $comparison = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'workface-result.json') -Raw | ConvertFrom-Json
+          if ($comparison.scenarios.Count -ne 7 -or $comparison.recommended -ne 'faces-6') { throw 'Unexpected working-face comparison.' }
+          & $cli durations (Join-Path $cliDirectory 'examples/duration-defaults.txt') --out (Join-Path $env:RUNNER_TEMP 'duration-defaults.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI duration text read failed.' }
+          Copy-Item -LiteralPath 'examples/duration-defaults.txt' -Destination 'dist/GridDraft-Duration-Defaults.txt'
+          Copy-Item -LiteralPath 'examples/workfaces-demo.json' -Destination 'dist/GridDraft-Working-Faces-Demo.json'
+          Copy-Item -LiteralPath 'examples/workfaces-constraints.json' -Destination 'dist/GridDraft-Working-Faces-Constraints.json'
           node scripts/render-engineering-reference.cjs dist
           if ($LASTEXITCODE -ne 0) { throw 'Engineering reference generation failed.' }
           & $cli import (Join-Path $cliDirectory 'examples/excel-plan.xlsx') --format graph --out (Join-Path $env:RUNNER_TEMP 'excel-import.json')
@@ -81,7 +90,7 @@ jobs:
           node test/verify-desktop.cjs $desktop (Join-Path $env:RUNNER_TEMP 'griddraft-ui-proof')
           if ($LASTEXITCODE -ne 0) { throw 'Packaged desktop smoke test failed.' }
           Copy-Item -LiteralPath README.md -Destination 'dist/QUICKSTART.md'
-          $assets = @($desktop, $bundle, 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json')
+          $assets = @($desktop, $bundle, 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
           $checksums = foreach ($asset in $assets) {
             $hash = Get-FileHash -LiteralPath $asset -Algorithm SHA256
             "$($hash.Hash.ToLowerInvariant())  $(Split-Path $asset -Leaf)"
@@ -99,6 +108,8 @@ jobs:
             dist/GridDraft-Module-Summary-Example.svg
             dist/GridDraft-Project-Network-Example.json
             dist/GridDraft-Engineering-*
+            dist/GridDraft-Duration-Defaults.txt
+            dist/GridDraft-Working-Faces-*.json
             dist/QUICKSTART.md
             dist/SHA256SUMS.txt
 

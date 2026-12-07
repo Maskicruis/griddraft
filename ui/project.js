@@ -53,7 +53,7 @@ function renderSteps(){
       if(name==='duration'){
         input.type='number';input.min='0';input.max='100000';input.step='1';
         input.required=true;
-        input.oninput=()=>{step.estimated=false;};
+        input.oninput=()=>{step.estimated=false;if(step.durationBasis)step.durationBasis.mode='manual';};
         input.title=step.estimated?'模板占位工期，待估算':'已录入估算工期';
       }
       row.insertCell().append(input);
@@ -92,12 +92,11 @@ async function populateProject(brief){
   $('projectText').value=brief.description??'';
   $('projectFoundation').value=brief.foundation??'unknown';
   $('projectLine').value=brief.lineMethod??'unknown';
-  intake.templates=brief.templates?structuredClone(brief.templates):await api.projectTemplates({
-    foundation:$('projectFoundation').value,lineMethod:$('projectLine').value});
+  intake.templates=await api.projectTemplates({foundation:$('projectFoundation').value,lineMethod:$('projectLine').value},brief.templates);
   renderGroups(brief.units??[]);
   intake.type=$('projectType').value;
   renderSteps();
-  statusLine('projectStatus',brief.notes?.join(' ')||'确认数量和模板后生成。默认工期均待估算。');
+  statusLine('projectStatus',brief.notes?.join(' ')||'工期默认值由本地TXT读取；未填写的工序仍为占位，确认后生成。');
 }
 
 async function openProject(){

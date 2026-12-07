@@ -133,7 +133,7 @@ api.updateProgress(percent=>{
 const conversation = {running:false,output:null,draft:null,actions:[],planStamp:null,generation:0,activeGeneration:null,started:false};
 const toolNames={inspect_schedule:'检查当前网络',list_tasks:'查找工序',list_links:'查找连线',
   simulate_durations:'试算工期变更',edit_network:'修改网络图草稿',replace_network:'创建完整网络图',
-  undo_draft:'撤销草稿修改',discard_draft:'放弃草稿',interface_action:'准备界面操作'};
+  undo_draft:'撤销草稿修改',discard_draft:'放弃草稿',interface_action:'准备界面操作',list_duration_defaults:'查询本地工期TXT',inspect_planning_constraints:'检查资源边界',set_planning_constraints:'设置资源边界草稿',compare_workfaces:'比较工作面方案'};
 
 function appendMessage(text,role) {
   const message=el('p',text,'agent-message '+role);

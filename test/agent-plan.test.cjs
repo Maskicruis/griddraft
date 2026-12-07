@@ -5,6 +5,12 @@ const test=require('node:test');
 const {GraphWorkspace}=require('../src/agent-plan.cjs');
 const fuyu=require('../examples/fuyu-demo.json');
 
+test('agent-created work without a duration remains explicitly estimated',()=>{
+  const workspace=new GraphWorkspace({version:1,title:'待填工期',nodes:[],edges:[]});
+  workspace.edit([{op:'put-node',node:{id:'A',label:'待确认工序'}}]);
+  assert.equal(workspace.graph.nodes[0].duration,1);assert.equal(workspace.graph.nodes[0].estimated,true);
+});
+
 test('network edits are cumulative and preserve omitted fields, then apply atomically',()=>{
   const workspace=new GraphWorkspace(fuyu);
   workspace.edit([

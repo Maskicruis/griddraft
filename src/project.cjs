@@ -43,7 +43,8 @@ function normalizeTemplate(input,type){
     check(words(step.label,80),'模板工序名称不能为空。');
     check(Number.isInteger(step.duration)&&step.duration>=0&&step.duration<=100000,'模板工期须为非负整数天。');
     check(Array.isArray(step.after)&&new Set(step.after).size===step.after.length&&step.after.every(id=>ids.has(id)&&id!==step.id),'模板紧前工序无效。');
-    return {id:step.id,label:step.label.trim(),duration:step.duration,estimated:step.estimated!==false,after:step.after.slice()};
+    return {id:step.id,label:step.label.trim(),duration:step.duration,estimated:step.estimated!==false,after:step.after.slice(),
+      ...(step.durationBasis?{durationBasis:require('./durations.cjs').normalizeBasis(step.durationBasis)}:{})};
   });
   for(const key of ['entry','ready','finish'])check(ids.has(input[key]),'模板缺少 '+key+' 端点。');
   const done=new Set();
@@ -101,7 +102,7 @@ function generateProject(input){
     instances.push({id,type:group.type,entry:id+'.'+template.entry,ready:id+'.'+template.ready,finish:id+'.'+template.finish});
     for(const step of template.steps){
       nodes.push({id:id+'.'+step.id,label:id+' '+step.label,kind:'task',duration:step.duration,
-        unit:id,unitType:group.type,estimated:step.estimated});
+        unit:id,unitType:group.type,estimated:step.estimated,...(step.durationBasis?{durationBasis:step.durationBasis}:{})});
       for(const before of step.after)link(id+'.'+before,id+'.'+step.id);
     }
     link('PROJECT.START',id+'.'+template.entry);

@@ -36,7 +36,8 @@ function normalize(input) {
     if(n.estimated!==undefined)requireValue(typeof n.estimated==='boolean',at+' 工期来源无效。');
     return { id:n.id,label:n.label.trim(),kind:n.kind ?? 'task',...(n.duration === undefined?{}:{duration:n.duration}),
       ...(n.position?{position:{x:n.position.x,y:n.position.y}}:{}),
-      ...(n.unit?{unit:n.unit,unitType:n.unitType}:{}),...(n.estimated===undefined?{}:{estimated:n.estimated}) };
+      ...(n.unit?{unit:n.unit,unitType:n.unitType}:{}),...(n.estimated===undefined?{}:{estimated:n.estimated}),
+      ...(n.durationBasis?{durationBasis:require('./durations.cjs').normalizeBasis(n.durationBasis)}:{}) };
   });
   const ids=new Set(nodes.map(n=>n.id));
   const nodeById=new Map(nodes.map(n=>[n.id,n]));
@@ -57,7 +58,8 @@ function normalize(input) {
   requireValue(new Set(edges.map(e=>e.id)).size === edges.length,'存在重复连线编号。');
   return {version:1,title:input.title.trim(),direction:input.direction ?? 'RIGHT',nodes,edges,
     ...(input.project?{project:normalizeProject(input.project)}:{}),
-    ...(input.importSource?{importSource:require('./excel.cjs').normalizeSource(input.importSource)}:{})};
+    ...(input.importSource?{importSource:require('./excel.cjs').normalizeSource(input.importSource)}:{}),
+    ...(input.planning?{planning:require('./planner.cjs').normalizePlanning(input.planning)}:{})};
 }
 
 function cpm(input) {
@@ -135,7 +137,8 @@ function edit(input, operations) {
         if(!object(n)||!idOf(n.id))throw new GraphError('INVALID_PATCH','put-node 需要 node.id。');
         const before=nodes.get(n.id);
         if(JSON.stringify(before?.position)!==JSON.stringify(n.position))invalidate.add(n.id);
-        nodes.set(n.id,{...n,...(before&&n.duration!==before.duration?{estimated:false}:{})}); break;
+        nodes.set(n.id,{...n,...(before&&n.duration!==before.duration?{estimated:false,
+          ...(before.durationBasis?{durationBasis:{...before.durationBasis,mode:'manual'}}:{})}:{})}); break;
       }
       case 'put-edge':
         if(!object(op.edge)||!idOf(op.edge.id))throw new GraphError('INVALID_PATCH','put-edge 需要 edge.id。');

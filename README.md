@@ -4,6 +4,14 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 [下载最新版](https://github.com/Maskicruis/griddraft/releases/latest) · [查看示例时标图](https://github.com/Maskicruis/griddraft/releases/latest/download/GridDraft-Time-Scaled-Example.svg) · [维护与发布](docs/releases.md)
 
+## 工作面与资源边界（V0.6.0）
+
+顶部“工作面比选”加入候选数量、共享人员与机械、材料初始量及到货批次、每道工序需求、转场、费用及工期上限。比较2/3等数量，查看受限工期、费用、资源峰值、分面排程和等待原因。结果不自动覆盖源技术网络；可保存约束到网络JSON并导出完整方案JSON。点击“27台演示”直接测试站、线、路共同参与的示例。
+
+“工期TXT”提供本地文本文件、来源条目预览和重新读取。已手改的项目工期保留；未找到来源的默认值保持待填。升压站参考表可导出所有191条记录，按部位分开，不能把汇总或同名垫层混成统一工期。原编号映射缺口仍按升压站基准规则处理。
+
+计划智能体可读取边界、查询默认工期、更新草稿并调用相同本地排程器。推荐范围是当前候选及已搜索策略，标记 `best-found`；未知费用不当作0，缺少必要条件时明确提示。[完整操作、算法及TXT格式](docs/resource-planning.md)
+
 ## 工程网络图校核（V0.5.3）
 
 本轮参照现行 GB/T 13400.2—2009 的标准体系、JGJ/T 121—2015 和高校实际工程网络图教材，改进双代号出图。编号事件采用白底圆圈，普通工作细黑线、关键工作粗红线，工作名称在箭线上方、工期在下方；时标图增加上下时间标尺。结构图也加入完整名称换行与避让。安全收缩冗余虚工作中间事件，保留必要虚工作与里程碑；自由时差按当前双代号事件计算，与波形一致。
@@ -56,7 +64,7 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 - 「流程编辑」用于录入工序、修改连接与时滞、拖动节点。新建或打开 JSON 后，从「＋节点」添加工作并填写工期，再通过「连接节点」设置前置和后续工作。完成录入后，切回「双代号时标」查看计算结果。
 - 「导出 SVG」保存当前制图视图。「事件 JSON」保存双代号数据，包含事件、起止代号、箭线类型、时差与关键工作标识。「保存」保存可继续编辑的源计划。
 
-计算支持无环的完成到开始关系（FS）、非负整数天时滞，以及零工期里程碑。事件编号随网络重新生成，跨系统关联使用原始 `activityId`。工期由逻辑约束推算，资源、班组、天气、现场进度及日历约束尚未参与计算。包含反馈环或缺少工期的源图可在「流程编辑」中修改。扶余示例的 34 天是演示计算值。
+源网络计算支持无环的完成到开始关系（FS）、非负整数天时滞，以及零工期里程碑。事件编号随网络重新生成，跨系统关联使用原始 `activityId`。源图CPM工期由技术逻辑推算；V0.6.0另在“工作面比选”中计算共享人员机械、供料及费用边界后的排程。天气、实测进度及工作日历尚未自动参与。包含反馈环或缺少工期的源图可在「流程编辑」中修改。扶余示例的 34 天是演示计算值。
 
 ## 计划智能体与设置
 
@@ -87,6 +95,9 @@ Windows CLI ZIP 解压后运行 griddraft.cmd，无需另装 Node.js。跨平台
 .\griddraft.cmd network .\examples\fuyu-demo.json --format json --out events.json
 .\griddraft.cmd cpm .\examples\fuyu-demo.json
 .\griddraft.cmd audit .\examples\engineering-reference.json --out checks.json
+.\griddraft.cmd plan .\examples\workfaces-demo.json --constraints .\examples\workfaces-constraints.json --out comparison.json
+.\griddraft.cmd duration-catalog .\00126.xlsx --out 工期默认值.txt
+.\griddraft.cmd project .\项目概况.txt --defaults .\工期默认值.txt --out project.json
 .\griddraft.cmd batch .\plans --out .\output --format network --view time
 ```
 

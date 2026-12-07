@@ -47,8 +47,22 @@ async function write(file,value){
   await fs.writeFile(temp,value,{flag:'wx',encoding:'utf8'});
   try{await fs.rename(temp,file);}finally{await fs.rm(temp,{force:true});}
 }
+function resourceComparison(graph,config,signal){
+  return new Promise((resolve,reject)=>{
+    signal?.throwIfAborted();
+    const worker=new Worker(path.join(__dirname,'src','planning-worker.cjs'),{workerData:{graph,config},resourceLimits:{maxOldGenerationSizeMb:256}});
+    const cancel=()=>{worker.terminate();reject(Error('已停止资源比选。'));};
+    signal?.addEventListener('abort',cancel,{once:true});
+    const timer=setTimeout(()=>{worker.terminate();reject(Error('工作面比选超过30秒，请减少候选数量或拆分计划。'));},30000);
+    worker.once('message',data=>data.error?reject(Object.assign(Error(data.error),{code:data.code})):resolve(data.result));
+    worker.once('error',reject);worker.once('exit',code=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);if(code)reject(Error('资源排程进程提前退出。'));});
+  });
+}
 app.whenReady().then(async()=>{
   const modelStore=createModelStore(app.getPath('userData'),safeStorage);
+  const durationStore=require('./src/duration-store.cjs').createDurationStore(app.getPath('userData'),path.join(process.env.PORTABLE_EXECUTABLE_DIR||path.dirname(process.execPath),'工期默认值.txt'));
+  const durationDefaults=require('./src/durations.cjs');
+  let lastComparison=null;
   let runningAgent=null;
   let agentSession=null,agentConfig='',resetAgent=true;
   let availableUpdate=null;
@@ -76,7 +90,7 @@ app.whenReady().then(async()=>{
         await agentSession?.dispose();
         agentSession=null;
         const {createHarnessSession}=await import('./src/harness.mjs');
-        agentSession=await createHarnessSession(credentials,{emit:event=>notify('agentEvent',event)});
+        agentSession=await createHarnessSession(credentials,{emit:event=>notify('agentEvent',event),getDurationCatalog:async()=>(await durationStore.read()).catalog,compareResourcePlans:resourceComparison});
         agentConfig=config;resetAgent=false;
       }
       return await agentSession.run({graph,question,context},{
@@ -121,9 +135,24 @@ app.whenReady().then(async()=>{
   });
   route('updateReveal',()=>{if(downloadedPath)shell.showItemInFolder(downloadedPath);});
   route('releasePage',()=>shell.openExternal(releasePage));
-  route('projectTemplates',options=>project.templates(options));
+  route('projectTemplates',async(options,custom)=>durationDefaults.applyTemplateDefaults(custom||project.templates(options),(await durationStore.read()).catalog));
   route('projectParse',(text,format)=>project.parseProject(text,format));
-  route('projectGenerate',brief=>project.generateProject(brief));
+  route('projectGenerate',async brief=>project.generateProject({...brief,templates:durationDefaults.applyTemplateDefaults(brief.templates||project.templates(brief),(await durationStore.read()).catalog)}));
+  route('durationInfo',()=>durationStore.read());
+  route('durationImport',bytes=>durationStore.importBytes(bytes));
+  route('durationApply',async graph=>durationDefaults.applyGraphDefaults(graph,(await durationStore.read()).catalog));
+  route('durationOpen',async()=>{const error=await shell.openPath((await durationStore.read()).path);if(error)throw Error(error);});
+  route('durationReveal',async()=>shell.showItemInFolder((await durationStore.read()).path));
+  route('planningDemo',()=>({graph:require('./examples/workfaces-demo.json'),config:require('./examples/workfaces-constraints.json')}));
+  route('planningRun',async(graph,config)=>{
+    lastComparison=null;
+    const result=await resourceComparison(graph,config);lastComparison=result;return result;
+  });
+  route('planningExport',async()=>{
+    if(!lastComparison)throw Error('请先完成工作面比选。');
+    const result=await dialog.showSaveDialog(window,{title:'导出工作面方案、边界与完整排程',defaultPath:'workface-comparison.json',filters:[{name:'工作面比选 JSON',extensions:['json']} ]});
+    if(result.canceled)return false;await write(result.filePath,JSON.stringify(lastComparison,null,2)+'\n');return true;
+  });
   route('excelRead',async(bytes,name)=>{
     if(!(bytes instanceof Uint8Array)||bytes.byteLength>16*1024*1024||typeof name!=='string')throw Error('Excel 导入数据无效或超过16 MiB。');
     const result=await new Promise((resolve,reject)=>{

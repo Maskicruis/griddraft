@@ -7,6 +7,8 @@ const {randomUUID}=require('node:crypto');
 const engine=require('../src/engine.cjs');
 const {buildNetwork,renderNetwork}=require('../src/aoa.cjs');
 const {auditNetwork}=require('../src/network-audit.cjs');
+const durationDefaults=require('../src/durations.cjs');
+const {comparePlans}=require('../src/planner.cjs');
 const {parseProject,generateProject,unitGraph}=require('../src/project.cjs');
 const {buildSummary,renderSummary}=require('../src/summary.cjs');
 const {readExcel,analyzeExcel,mappingFor}=require('../src/excel.cjs');
@@ -18,11 +20,14 @@ const help=`GridDraft ${version}
   griddraft render <input.json | -> [--critical] [--out file.svg]
   griddraft cpm <input.json | -> [--out file]
   griddraft audit <input.json | -> [--out file]
+  griddraft plan <input.json | -> --constraints resources.json [--out comparison.json]
+  griddraft durations <defaults.txt> [--graph input.json] [--out file.json]
+  griddraft duration-catalog <substation.xlsx> --out defaults.txt
   griddraft edit <input.json | -> --patch operations.json [--out file]
   griddraft network <input.json | -> [--format svg|json] [--view time|logic] [--unit WT01] [--out file]
   griddraft summary <input.json | -> [--format svg|json] [--out file]
   griddraft import <plan.xlsx> [--sheet name] [--format report|graph] [--out file]
-  griddraft project <description.txt|table.csv|brief.json|-> [--format graph|brief|svg] [--view time|logic] [--out file]
+  griddraft project <description.txt|table.csv|brief.json|-> [--defaults defaults.txt] [--format graph|brief|svg] [--view time|logic] [--out file]
   griddraft batch <directory> --out <directory> [--format svg|layout|cpm|network] [--view time|logic] [--critical]
 
 JSON and SVG data go to stdout when --out is omitted. Errors are JSON on stderr.
@@ -110,10 +115,22 @@ async function main(args){
   if(!command||command==='--help'||command==='help'){process.stdout.write(help);return 0;}
   if(command==='--version'){process.stdout.write(version+'\n');return 0;}
   const choices={validate:[],layout:['--direction','--out'],render:['--critical','--out'],
-    cpm:['--out'],audit:['--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--format','--view','--out'],batch:['--out','--format','--critical','--view']};
+    cpm:['--out'],audit:['--out'],plan:['--constraints','--out'],durations:['--graph','--out'],'duration-catalog':['--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--defaults','--format','--view','--out'],batch:['--out','--format','--critical','--view']};
   if(!Object.hasOwn(choices,command))throw usage('未知命令 '+command);
   const {input,flags}=parse(args,choices[command]);
   if(command==='batch')return batch(input,flags);
+  if(command==='duration-catalog'){
+    if(input==='-'||!flags['--out']||flags['--out']==='-')throw usage('参考工期导出需要本地升压站.xlsx和 --out defaults.txt。');
+    if((await fs.stat(input)).size>16*1024*1024)throw Error('Excel文件超过16 MiB。');
+    const bytes=await fs.readFile(input);const book=await readExcel(bytes,path.basename(input));
+    const text=durationDefaults.catalogTextFromExcel(book,require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
+    durationDefaults.parseDurations(text);await write(flags['--out'],text);return 0;
+  }
+  if(command==='durations'){
+    const catalog=durationDefaults.parseDurations(await read(input,'text'));
+    const result=flags['--graph']?durationDefaults.applyGraphDefaults(await read(flags['--graph']),catalog):catalog;
+    await write(flags['--out'],json(result));return 0;
+  }
   if(command==='import'){
     const format=flags['--format']||'report';
     if(input==='-'||!['report','graph'].includes(format))throw usage('import需要 .xlsx 文件，格式须为 report 或 graph。');
@@ -129,7 +146,11 @@ async function main(args){
     const format=flags['--format']||'graph';
     const view=flags['--view']||'logic';
     if(!['graph','brief','svg'].includes(format)||!['time','logic'].includes(view))throw usage('项目输出格式须为 graph、brief 或 svg。');
-    const brief=parseProject(await read(input,'text'));
+    let brief=parseProject(await read(input,'text'));
+    if(flags['--defaults']){
+      const catalog=durationDefaults.parseDurations(await read(flags['--defaults'],'text'));
+      const project=require('../src/project.cjs');brief={...brief,templates:durationDefaults.applyTemplateDefaults(brief.templates||project.templates(brief),catalog)};
+    }
     const generated=generateProject(brief);
     await write(flags['--out'],format==='svg'?renderNetwork(buildNetwork(generated.graph),{view})+'\n':
       json(format==='brief'?generated.graph.project:generated.graph));
@@ -137,7 +158,10 @@ async function main(args){
   }
   const graph=await read(input);
   let result;
-  if(command==='validate'){
+  if(command==='plan'){
+    if(!flags['--constraints']&&!graph.planning?.config)throw usage('plan需要 --constraints resources.json，或源图已保存planning.config。');
+    result=comparePlans(graph,flags['--constraints']?await read(flags['--constraints']):graph.planning.config);
+  }else if(command==='validate'){
     const g=engine.normalize(graph);
     result={ok:true,version:g.version,nodes:g.nodes.length,edges:g.edges.length};
   }else if(command==='layout')result=await engine.layout(graph,{direction:flags['--direction']});

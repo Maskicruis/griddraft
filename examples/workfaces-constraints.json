@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "faces": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "objective": "cost",
+  "dueDay": null,
+  "budget": null,
+  "transferDays": 1,
+  "entryCode": "foundation",
+  "releaseCode": "cold",
+  "allowEstimated": true,
+  "resources": [
+    {
+      "id": "people",
+      "label": "人员",
+      "unit": "人",
+      "capacity": 72,
+      "rate": 350,
+      "availableFrom": 0,
+      "billing": "project"
+    },
+    {
+      "id": "crane",
+      "label": "吊车",
+      "unit": "台",
+      "capacity": 3,
+      "rate": 5500,
+      "availableFrom": 0,
+      "billing": "busy"
+    },
+    {
+      "id": "excavator",
+      "label": "挖掘机",
+      "unit": "台",
+      "capacity": 3,
+      "rate": 1800,
+      "availableFrom": 0,
+      "billing": "busy"
+    }
+  ],
+  "materials": [
+    {
+      "id": "concrete",
+      "label": "混凝土供应配额",
+      "unit": "m3",
+      "initial": 3000,
+      "price": 450,
+      "deliveries": []
+    },
+    {
+      "id": "cable",
+      "label": "电缆供应量",
+      "unit": "km",
+      "initial": 300,
+      "price": 120000,
+      "deliveries": []
+    }
+  ],
+  "profiles": {
+    "wind.foundation": {
+      "resources": {
+        "people": 8,
+        "excavator": 1
+      },
+      "materials": {
+        "concrete": 100
+      }
+    },
+    "wind.erect": {
+      "resources": {
+        "people": 12,
+        "crane": 1
+      },
+      "materials": {}
+    },
+    "wind.cold": {
+      "resources": {
+        "people": 4
+      },
+      "materials": {}
+    },
+    "wind.grid": {
+      "resources": {
+        "people": 2
+      },
+      "materials": {}
+    },
+    "substation.civil": {
+      "resources": {
+        "people": 8,
+        "excavator": 1
+      },
+      "materials": {
+        "concrete": 200
+      }
+    },
+    "substation.ready": {
+      "resources": {
+        "people": 4,
+        "crane": 1
+      },
+      "materials": {}
+    },
+    "collector.civil": {
+      "resources": {
+        "people": 6,
+        "excavator": 1
+      },
+      "materials": {}
+    },
+    "collector.lay": {
+      "resources": {
+        "people": 6
+      },
+      "materials": {
+        "cable": 100
+      }
+    },
+    "road.survey": {
+      "resources": {
+        "people": 5,
+        "excavator": 1
+      },
+      "materials": {}
+    },
+    "road.handover": {
+      "resources": {
+        "people": 3
+      },
+      "materials": {}
+    }
+  },
+  "costs": {
+    "overheadPerDay": 5000,
+    "faceSetup": 60000,
+    "facePerDay": 1200
+  }
+}
