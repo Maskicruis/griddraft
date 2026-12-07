@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {buildNetwork,renderNetwork}=require('../src/aoa.cjs');
-const {timeGeometry}=require('../src/time-layout.cjs');
+const {timeGeometry,logicGeometry}=require('../src/time-layout.cjs');
+const {routePoints}=require('../src/network-route.cjs');
 function scenario(){
   const nodes=[],edges=[];
   for(let unit=0;unit<12;unit++)for(let step=0;step<5;step++){
@@ -33,6 +34,39 @@ test('adaptive time layout preserves proportional clock and separates every labe
   assert.equal((svg.match(/data-label-for=/g)||[]).length,labels.length);
   assert.doesNotMatch(svg,/network-flow/);
   assert.match(renderNetwork(network,{animated:true}),/prefers-reduced-motion/);
+  const logic=logicGeometry(network),structural=renderNetwork(network,{view:'logic'});
+  assert.equal(logic.labels.size,labels.length);
+  assert.equal((structural.match(/data-label-for=/g)||[]).length,labels.length);
+  assert.doesNotMatch(structural,/…/);
+});
+
+test('engineering figure has separate durations below arrows, white events and top/bottom rulers',()=>{
+  const network=buildNetwork(require('../examples/engineering-reference.json'));
+  const layout=timeGeometry(network),svg=renderNetwork(network);
+  assert.equal((svg.match(/data-duration-for=/g)||[]).length,9);
+  assert.equal((svg.match(/>D14<\/text>/g)||[]).length,2);
+  for(const a of network.arrows.filter(a=>a.activityId)){
+    const box=layout.labels.get(a.id),y=layout.routeY.get(a.id);
+    assert.ok(box.top+box.height<y);
+    assert.ok(box.durationY>y);
+  }
+  assert.match(svg,/<circle [^>]*fill="#fff"/);
+  assert.match(svg,/stroke="#c4262e" stroke-width="3"/);
+  assert.match(svg,/stroke="#202a36" stroke-width="1.6"/);
+});
+
+test('reference arrows cannot run through an unrelated event circle when changing lanes',()=>{
+  const network=buildNetwork(require('../examples/engineering-reference.json'));
+  const distance=(p,a,b)=>{
+    const t=Math.max(0,Math.min(1,((p.x-a.x)*(b.x-a.x)+(p.y-a.y)*(b.y-a.y))/((b.x-a.x)**2+(b.y-a.y)**2)));
+    return Math.hypot(p.x-a.x-t*(b.x-a.x),p.y-a.y-t*(b.y-a.y));
+  };
+  for(const layout of [timeGeometry(network),logicGeometry(network)])for(const a of network.arrows){
+    const points=routePoints(layout.locations.get(a.from),layout.locations.get(a.to),layout.routeY.get(a.id));
+    for(let i=1;i<points.length;i++)assert.ok(points[i].x>=points[i-1].x,'Time cannot run backwards');
+    for(const event of network.events)if(event.id!==a.from&&event.id!==a.to)for(let i=1;i<points.length;i++)
+      assert.ok(distance(layout.locations.get(event.id),points[i-1],points[i])>=15,`${a.id} crosses event ${event.id}`);
+  }
 });
 test('manual scale remains uniform and animation does not change time or geometry',()=>{
   const network=buildNetwork(require('../examples/fuyu-demo.json'));

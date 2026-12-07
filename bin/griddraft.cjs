@@ -6,6 +6,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const engine=require('../src/engine.cjs');
 const {buildNetwork,renderNetwork}=require('../src/aoa.cjs');
+const {auditNetwork}=require('../src/network-audit.cjs');
 const {parseProject,generateProject,unitGraph}=require('../src/project.cjs');
 const {buildSummary,renderSummary}=require('../src/summary.cjs');
 const {readExcel,analyzeExcel,mappingFor}=require('../src/excel.cjs');
@@ -16,6 +17,7 @@ const help=`GridDraft ${version}
   griddraft layout <input.json | -> [--direction RIGHT|DOWN|LEFT|UP] [--out file]
   griddraft render <input.json | -> [--critical] [--out file.svg]
   griddraft cpm <input.json | -> [--out file]
+  griddraft audit <input.json | -> [--out file]
   griddraft edit <input.json | -> --patch operations.json [--out file]
   griddraft network <input.json | -> [--format svg|json] [--view time|logic] [--unit WT01] [--out file]
   griddraft summary <input.json | -> [--format svg|json] [--out file]
@@ -108,7 +110,7 @@ async function main(args){
   if(!command||command==='--help'||command==='help'){process.stdout.write(help);return 0;}
   if(command==='--version'){process.stdout.write(version+'\n');return 0;}
   const choices={validate:[],layout:['--direction','--out'],render:['--critical','--out'],
-    cpm:['--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--format','--view','--out'],batch:['--out','--format','--critical','--view']};
+    cpm:['--out'],audit:['--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--format','--view','--out'],batch:['--out','--format','--critical','--view']};
   if(!Object.hasOwn(choices,command))throw usage('未知命令 '+command);
   const {input,flags}=parse(args,choices[command]);
   if(command==='batch')return batch(input,flags);
@@ -141,6 +143,7 @@ async function main(args){
   }else if(command==='layout')result=await engine.layout(graph,{direction:flags['--direction']});
   else if(command==='render')result=(await engine.render(graph,{critical:flags['--critical']})).svg;
   else if(command==='cpm')result=engine.cpm(graph);
+  else if(command==='audit')result=auditNetwork(graph);
   else if(command==='summary'){
     const format=flags['--format']||'svg';
     if(!['svg','json'].includes(format))throw usage('汇总格式须为 svg 或 json。');
@@ -159,7 +162,7 @@ async function main(args){
     result=engine.edit(graph,await read(flags['--patch']));
   }
   await write(flags['--out'],typeof result==='string'?result+'\n':json(result));
-  return 0;
+  return command==='audit'&&result.status!=='checks-passed'?1:0;
 }
 
 main(process.argv.slice(2)).then(code=>{process.exitCode=code;}).catch(error=>{

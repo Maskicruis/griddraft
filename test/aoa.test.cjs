@@ -32,7 +32,8 @@ test('the Fuyu example produces a unique start and finish, dummy work and 34-day
   assert.equal(network.duration, 34);
   assert.equal(network.kind, 'activity-on-arrow');
   assert.deepEqual(network.arrows.filter(a => a.kind === 'activity' && a.critical).map(a => a.activityId), ['RD','F08-P','F08-B','CL-L']);
-  assert.ok(network.arrows.some(a => a.kind === 'dummy' && a.gapAtHead > 0));
+  assert.ok(network.arrows.some(a => a.kind === 'dummy'));
+  assert.ok(network.arrows.some(a => a.kind === 'activity' && a.freeFloat > 0));
   const output = renderNetwork(network);
   assert.match(output, /双代号时标网络图/);
   assert.match(output, /D34/);
@@ -41,6 +42,48 @@ test('the Fuyu example produces a unique start and finish, dummy work and 34-day
   assert.match(output, / Q[\d.]+ /);
   assert.equal(output, renderNetwork(buildNetwork(fuyu)));
   assert.doesNotMatch(renderNetwork(network,{view:'logic'}), />D34<| Q[\d.]+ /);
+});
+
+test('the published engineering teaching example retains its 14-day critical path and work floats',()=>{
+  const network=buildNetwork(require('../examples/engineering-reference.json'));
+  const work=new Map(network.arrows.filter(a=>a.activityId).map(a=>[a.activityId,a]));
+  assert.equal(network.duration,14);
+  assert.deepEqual([...work.values()].filter(a=>a.critical).map(a=>a.activityId),['C','G','J']);
+  for(const [id,es,ef,tf,ff] of [['A',0,3,1,0],['B',0,4,1,0],['C',0,7,0,0],['D',3,8,1,0],
+    ['E',4,6,1,1],['F',8,13,1,1],['G',7,10,0,0],['H',7,12,2,2],['J',10,14,0,0]]){
+    const a=work.get(id);
+    assert.deepEqual([a.earlyStart,a.earlyFinish,a.totalFloat,a.freeFloat],[es,ef,tf,ff],id);
+  }
+  // There is one i-j pair per arrow, including necessary dummy work. A diagram
+  // may use different event numbers from the source teaching drawing.
+  assert.ok(network.compactedJunctions>0);
+  const early=new Map(network.events.map(e=>[e.id,e.early]));
+  for(const a of network.arrows)assert.equal(a.freeFloat,early.get(a.to)-a.earlyFinish);
+});
+
+test('a dummy contraction preserves a labelled milestone and its following float',()=>{
+  const network=buildNetwork({version:1,title:'保留验收事件',nodes:[
+    {id:'A',label:'A',duration:2},{id:'B',label:'B',duration:5},
+    {id:'M',label:'验收节点',kind:'milestone',duration:0},{id:'C',label:'C',duration:1}
+  ],edges:[{id:'am',from:'A',to:'M'},{id:'mc',from:'M',to:'C'},{id:'bc',from:'B',to:'C'}]});
+  const milestone=network.events.find(e=>e.milestones.some(m=>m.id==='M'));
+  assert.equal(milestone.early,2);
+  const a=network.arrows.find(a=>a.activityId==='A');
+  assert.equal(a.freeFloat,0);
+  assert.equal(a.sourceFreeFloat,0);
+  assert.ok(network.arrows.some(a=>a.kind==='dummy'&&a.freeFloat===3));
+});
+
+test('branching work retains source AON float separately from its AOA event float',()=>{
+  const network=buildNetwork({version:1,title:'分叉后分别汇合',nodes:[
+    {id:'A',label:'A',duration:2},{id:'B',label:'B',duration:5},{id:'E',label:'E',duration:4},
+    {id:'C',label:'C',duration:1},{id:'D',label:'D',duration:1}
+  ],edges:[['A','C'],['B','C'],['A','D'],['B','D'],['E','D']].map(([from,to],i)=>({id:'E'+i,from,to}))});
+  const a=network.arrows.find(a=>a.activityId==='A');
+  assert.equal(a.sourceFreeFloat,3);
+  assert.equal(a.freeFloat,0);
+  assert.equal(a.gapAtHead,0);
+  assert.equal(network.arrows.filter(d=>d.from===a.to&&d.kind==='dummy').length,2);
 });
 
 test('converted networks preserve reachability and CPM across merged and parallel paths', () => {

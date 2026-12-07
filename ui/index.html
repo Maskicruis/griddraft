@@ -18,7 +18,7 @@
     <input id="find" type="search" placeholder="搜索编号或名称" aria-label="搜索节点">
     <div class="tabs"><button id="nodeList" aria-pressed="true">节点</button><button id="edgeList" aria-pressed="false">连线</button></div>
     <div id="objects"></div>
-    <footer><button id="projectOpen" class="primary">项目信息 → 生成网络</button><button id="excelOpen">导入 Excel 计划</button><button id="demo">打开扶余示例</button></footer>
+    <footer><button id="projectOpen" class="primary">项目信息 → 生成网络</button><button id="excelOpen">导入 Excel 计划</button><button id="reference">工程校核算例</button><button id="demo">打开扶余示例</button></footer>
   </aside>
   <section class="editor" aria-label="网络画布">
     <div class="toolbar actions">
@@ -37,6 +37,7 @@
       <button id="timelineView" aria-pressed="false">时间轴</button>
       <button id="workList" aria-pressed="false">双代号工作表</button>
       <button id="exportNetworkData">导出事件 JSON</button>
+      <button id="networkAudit" hidden>绘图规则检查</button>
       <button id="networkAuto" hidden>智能适配</button><button id="actualSize">实际大小</button>
       <button id="flowMotion" aria-pressed="true">流动箭线</button>
       <span class="spacer"></span><button id="minus" aria-label="缩小">−</button><button id="fit">全图缩略</button><button id="plus" aria-label="放大">＋</button>
@@ -49,6 +50,10 @@
   </section>
   <aside class="properties"><header><h2>属性</h2></header><div id="properties"></div></aside>
 </main>
+<dialog id="auditDialog" class="audit-dialog" aria-labelledby="auditTitle">
+  <header class="service-head"><h2 id="auditTitle">绘图规则检查（已实现项）</h2><button id="auditClose">关闭</button></header>
+  <div id="auditResult" class="audit-body"></div>
+</dialog>
 <input id="excelFile" type="file" accept=".xlsx" hidden>
 <dialog id="excelDialog" class="excel-dialog" aria-labelledby="excelTitle">
   <header class="service-head"><div><h2 id="excelTitle">Excel 计划导入</h2><small id="excelFilename"></small></div><button id="excelClose">关闭</button></header>

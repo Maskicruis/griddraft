@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const ui={graph:null,file:null,previous:[],next:[],selected:null,list:'node',link:null,critical:false,
-  timeline:false,analysis:null,network:null,summary:null,view:'time',workTable:false,zoom:1,busy:false,dirty:false,pointer:null,unit:null,drill:null,motion:true,viewport:null};
+  timeline:false,analysis:null,network:null,audit:null,summary:null,view:'time',workTable:false,zoom:1,busy:false,dirty:false,pointer:null,unit:null,drill:null,motion:true,viewport:null};
 try{ui.motion=localStorage.getItem('griddraft-motion')!=='off';}catch{}
 const names={task:'工序',decision:'判断',milestone:'里程碑'};
 const api=window.grid;
@@ -91,6 +91,7 @@ function refresh(){
   $('canvas').hidden=ui.timeline||ui.workTable;$('timeline').hidden=!ui.timeline;$('workTable').hidden=!ui.workTable;
   for(const id of ['minus','plus','fit','zoom'])$(id).hidden=ui.timeline||ui.workTable;
   $('exportNetworkData').hidden=!ui.network;
+  $('networkAudit').hidden=!ui.network;
   for(const id of ['direction','layout','cpm'])$(id).hidden=ui.view!=='flow'||ui.timeline||ui.workTable;
   if(!dataForSelection())ui.selected=null;
   if(ui.timeline)drawTimeline();
@@ -121,6 +122,7 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   if(fresh)ui.drill=null;
   if(fresh)document.dispatchEvent(new Event('griddraft:plan-opened'));
   ui.network=result.network||null;
+  ui.audit=result.audit||null;
   ui.workTable=workTable&&Boolean(ui.network);
   const parsed=new DOMParser().parseFromString(result.svg,'image/svg+xml');
   if(parsed.documentElement.localName!=='svg')throw Error('绘图引擎返回了无效的 SVG。');
@@ -208,7 +210,8 @@ function inspector(){
     const analysis=ui.analysis?.nodes.find(row=>row.id===selected.id);
     const work=ui.network?.arrows.find(row=>row.activityId===selected.id);
     if(work)form.append(el('p','双代号 '+work.from+'–'+work.to+(work.critical?' · 关键工作':''),'aside-note'));
-    if(analysis)form.append(el('p','最早 D'+analysis.es+' → D'+analysis.ef+' · 总时差 '+analysis.tf+' · 自由时差 '+analysis.ff+' 天','aside-note'));
+    if(analysis)form.append(el('p','最早 D'+analysis.es+' → D'+analysis.ef+' · 总时差 '+analysis.tf+' · 自由时差 '+(work?.freeFloat??analysis.ff)+' 天','aside-note'));
+    if(work&&work.sourceFreeFloat!==work.freeFloat)form.append(el('p','源单代号工序 FF '+work.sourceFreeFloat+' 天；双代号图 FF '+work.freeFloat+' 天。其余间隔保留在后续虚工作上。','aside-note'));
   }else{
     const choices=ui.graph.nodes.map(n=>[n.id,n.id+' · '+n.label]);
     field(form,'from','起点',selected.from,'text',choices);
@@ -249,7 +252,7 @@ function drawWorkTable(){
     for(const value of [{activity:'工作',lag:'时滞',dummy:'虚工作'}[arc.kind],arc.duration,arc.earlyStart,arc.earlyFinish,arc.totalFloat,arc.freeFloat])
       row.insertCell().textContent=value;
   }
-  region.replaceChildren(table);
+  region.replaceChildren(el('p','ES / EF：最早开始、完成；TF：总时差；FF：按当前双代号箭头事件计算的自由时差，与时标图波形一致。','aside-note'),table);
 }
 function drawTimeline(){
   const area=$('timeline'),analysis=ui.analysis;
@@ -383,6 +386,17 @@ $('link').onclick=()=>{
 const guard=()=>!ui.dirty||confirm('当前网络图尚未保存，继续将放弃本次更改。');
 $('new').onclick=()=>run(async()=>{if(guard())await display(blank(),{fresh:true,critical:false,timeline:false,view:'flow',workTable:false});});
 $('demo').onclick=()=>run(async()=>{if(guard())await display(await api.demo(),{fresh:true,critical:false,timeline:false,view:'time',workTable:false});});
+$('reference').onclick=()=>run(async()=>{if(guard())await display(await api.reference(),{fresh:true,critical:false,timeline:false,view:'time',workTable:false});});
+$('networkAudit').onclick=()=>{
+  const report=ui.audit;if(!report)return;
+  const body=$('auditResult');
+  body.replaceChildren(el('strong',(report.status==='checks-passed'?'已通过 ':'存在问题 · ')+report.checks.filter(c=>c.ok).length+'/'+report.checks.length+' 项检查'),
+    el('p','计算工期 '+report.duration+' 天 · '+report.activities+' 道工作 · '+report.dummyWork+' 条虚工作 · 已合并 '+report.compactedJunctions+' 个冗余中间事件'));
+  for(const check of report.checks)body.append(el('p',(check.ok?'✓ ':'✕ ')+check.label,check.ok?'audit-pass':'error'));
+  for(const note of report.notes)body.append(el('p',note,'aside-note'));
+  $('auditDialog').showModal();
+};
+$('auditClose').onclick=()=>$('auditDialog').close();
 async function openGraph(){
   if(!guard())return;
   const opened=await api.open();

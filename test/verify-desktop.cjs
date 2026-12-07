@@ -88,6 +88,23 @@ async function run(){
     page.on('pageerror',error=>errors.push(error.message));
     await page.locator('#projectDialog').waitFor({timeout:15000});
     await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#projectClose').click();
+    await page.locator('#reference').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('14 天'));
+    assert.equal(await page.locator('#stage [data-kind="activity"]').count(),9);
+    await page.locator('#fit').click();
+    await page.screenshot({path:path.join(output,'13-工程校核时标图.png')});
+    await page.locator('#networkAudit').click();
+    assert.equal(await page.locator('#auditResult .audit-pass').count(),8);
+    assert.match(await page.locator('#auditResult').textContent(),/已通过 8\/8/);
+    await page.screenshot({path:path.join(output,'14-绘图规则检查.png')});
+    await page.locator('#auditClose').click();
+    await page.locator('#networkLogic').click();
+    await page.waitForFunction(()=>document.querySelector('#stage svg').getAttribute('data-layout')==='adaptive-logic');
+    await page.locator('#fit').click();
+    assert.equal(await page.locator('#stage [data-label-for]').count(),9);
+    await page.screenshot({path:path.join(output,'15-工程校核结构图.png')});
+    await page.locator('#projectOpen').click();
     await page.locator('#projectExcel').click();
     await page.locator('#excelDialog').waitFor();
     await page.locator('#excelFile').setInputFiles(path.join(__dirname,'../examples/excel-plan.xlsx'));
@@ -303,7 +320,7 @@ async function run(){
     await page.waitForFunction(()=>document.querySelectorAll('#stage [data-edge]').length===11);
     assert.equal(await page.locator('#properties select[name=to]').inputValue(),'FINISH');
     assert.deepEqual(errors,[]);
-    const result={excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
+    const result={engineeringReference14Days:true,diagramRuleChecks:8,excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
       multiTurnContext:true,draftPreview:true,pluginPlaceholder:true,timeScaledNetwork:true,structuralNetwork:true,
       workTableRecalculates:true, guiTimeline:true, drawAndConnect:true, positionUndo:true, criticalPathDays:34};
     await fs.writeFile(path.join(output,'gui-verification.json'),JSON.stringify(result,null,2),'utf8');

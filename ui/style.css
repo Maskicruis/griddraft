@@ -47,6 +47,7 @@ h2{font-size:15px;margin:0} .objects input{margin:10px 9px 2px;min-width:0;font-
 .critical-work{color:#a13f3b}
 .canvas-foot{padding:8px 10px;display:flex;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
 .error,.form-error{color:#922f27}
+.audit-dialog{width:min(700px,92vw);max-height:88vh;overflow:auto;padding:0}.audit-body{padding:18px;font-size:13px;line-height:1.65}.audit-pass{color:#16674c}#workTable>p{padding:0 12px;font-size:12px}
 #properties{overflow:auto;padding:10px 11px;font-size:12px}#properties label{display:grid;gap:4px;margin-bottom:10px}#properties :is(input,select){width:100%;min-width:0}
 #properties form .actions{flex-wrap:wrap;margin-top:10px}
 .aside-note{color:var(--muted);line-height:1.65}

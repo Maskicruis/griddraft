@@ -170,6 +170,7 @@ app.whenReady().then(async()=>{
     return true;
   });
   route('demo',()=>demo);
+  route('reference',()=>require('./examples/engineering-reference.json'));
   route('draw',draw);
   route('edit',engine.edit);
   route('open',async()=>{

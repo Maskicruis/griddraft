@@ -4,6 +4,14 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 [下载最新版](https://github.com/Maskicruis/griddraft/releases/latest) · [查看示例时标图](https://github.com/Maskicruis/griddraft/releases/latest/download/GridDraft-Time-Scaled-Example.svg) · [维护与发布](docs/releases.md)
 
+## 工程网络图校核（V0.5.3）
+
+本轮参照现行 GB/T 13400.2—2009 的标准体系、JGJ/T 121—2015 和高校实际工程网络图教材，改进双代号出图。编号事件采用白底圆圈，普通工作细黑线、关键工作粗红线，工作名称在箭线上方、工期在下方；时标图增加上下时间标尺。结构图也加入完整名称换行与避让。安全收缩冗余虚工作中间事件，保留必要虚工作与里程碑；自由时差按当前双代号事件计算，与波形一致。
+
+桌面左侧「工程校核算例」打开9项工作、14天的教学校核案例，关键线路 C→G→J。工具栏「绘图规则检查」核对8项已实现规则，包括编号、唯一起终点、i–j 唯一性、源工作完整性、虚工作时长、时间参数、源CPM一致性和依赖等价性。该检查不是整部标准符合性鉴定。实际工程的日历、资源、搭接、要求工期及复杂图交叉避让等仍需完善。
+
+[规则、依据与实现边界](docs/engineering-network-rules.md) · [离线参考样图 HTML](https://github.com/Maskicruis/griddraft/releases/latest/download/GridDraft-Engineering-Reference.html) · [14天时标 SVG](https://github.com/Maskicruis/griddraft/releases/latest/download/GridDraft-Engineering-Time.svg)。算例是计算校核资料，不能代替扶余项目计划或升压站基准表。
+
 ## 桌面版
 
 下载并打开 Windows 桌面版 EXE，首先从项目基本信息建立网络。已有图文件可关闭项目信息窗口后打开；左侧保留扶余演示入口。双代号图中的圆圈为编号事件，箭线为有工期的工作，红色为关键线路，虚线为虚工作，橙色为时滞。横轴按 D0 起算，工作实线的水平投影表示持续时间，波形表示从工作完成到箭头所指事件发生的间隔。点击圆圈可查询事件最早、最迟时间，点击工作名称可编辑。图纸可用滚轮缩放，拖动空白处平移。
@@ -39,12 +47,12 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 ## 时标图智能适配与流动箭线
 
-时标图在保持等比例时间轴的前提下，按并行工作、时间跨度和当前窗口选择比例；名称自动换行、分层避让，邻近事件错层，不再因三层文字空间已满而丢弃标签。初次显示及窗口大小改变时自动调整；大图保持至少78%显示比例并允许滚动，避免为了塞进一屏而把文字缩得过小。「智能适配」重新计算，「实际大小」回到100%，「全图缩略」用于概览整张图。结构图原有布局保留。
+时标图在保持等比例时间轴的前提下，按并行工作、时间跨度和当前窗口选择比例；名称自动换行、参与占位，邻近事件错层。初次显示及窗口大小改变时自动调整；大图保持至少78%显示比例并允许滚动，避免为了塞进一屏而把文字缩得过小。「智能适配」重新计算，「实际大小」回到100%，「全图缩略」用于概览整张图。结构图同样保留完整名称，并按逻辑层级自动选取间距。
 
 时标图、结构图和模块总览支持「流动箭线」开关，沿依赖方向循环，遵循系统减少动态效果设置。动画不改变源工序、时间参数和关键线路，也不表示现场实际施工状态。导出SVG与事件JSON保持静态、可复核。交互效果参考[Archify 3.3.0](https://github.com/tt-a1i/archify/tree/v3.3.0)的连接流动和暂停原则，使用GridDraft自身的SVG实现。
 
 - 「双代号结构」按逻辑层级布局，便于检查依赖、汇合和虚工作。箭长随布局变化。
-- 「工作表」按双代号列出工期、最早开始（ES）、最早完成（EF）、总时差（TF）和自由时差（FF）。点击工作名称可改名称、工期等字段。工作表中的自由时差按源工序及后续约束计算。
+- 「工作表」按双代号列出工期、最早开始（ES）、最早完成（EF）、总时差（TF）和自由时差（FF）。点击工作名称可改名称、工期等字段。FF 按当前双代号箭头事件计算；源单代号工序 FF 另存为 `sourceFreeFloat`，存在差异时在属性栏解释。
 - 「流程编辑」用于录入工序、修改连接与时滞、拖动节点。新建或打开 JSON 后，从「＋节点」添加工作并填写工期，再通过「连接节点」设置前置和后续工作。完成录入后，切回「双代号时标」查看计算结果。
 - 「导出 SVG」保存当前制图视图。「事件 JSON」保存双代号数据，包含事件、起止代号、箭线类型、时差与关键工作标识。「保存」保存可继续编辑的源计划。
 
@@ -78,6 +86,7 @@ Windows CLI ZIP 解压后运行 griddraft.cmd，无需另装 Node.js。跨平台
 .\griddraft.cmd network .\examples\fuyu-demo.json --view logic --out network-logic.svg
 .\griddraft.cmd network .\examples\fuyu-demo.json --format json --out events.json
 .\griddraft.cmd cpm .\examples\fuyu-demo.json
+.\griddraft.cmd audit .\examples\engineering-reference.json --out checks.json
 .\griddraft.cmd batch .\plans --out .\output --format network --view time
 ```
 

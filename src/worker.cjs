@@ -4,6 +4,7 @@ const {render,normalize,cpm}=require('./engine.cjs');
 const {buildNetwork,renderNetwork}=require('./aoa.cjs');
 const {unitGraph}=require('./project.cjs');
 const {buildSummary,renderSummary}=require('./summary.cjs');
+const {auditNetwork}=require('./network-audit.cjs');
 async function draw(){
   const {graph,options}=workerData;
   const source=normalize(graph),visible=options.unit?unitGraph(source,options.unit):source;
@@ -21,7 +22,7 @@ async function draw(){
     return result;
   }
   const network=buildNetwork(visible);
-  return {graph:source,network,analysis:cpm(visible),svg:renderNetwork(network,{view:options.networkView==='auto'?'logic':options.networkView,viewport:options.viewport,animated:options.animated,embedMotionStyle:false})};
+  return {graph:source,network,audit:auditNetwork(visible,network),analysis:cpm(visible),svg:renderNetwork(network,{view:options.networkView==='auto'?'logic':options.networkView,viewport:options.viewport,animated:options.animated,embedMotionStyle:false})};
 }
 draw().then(result=>parentPort.postMessage({result}),
   error=>parentPort.postMessage({error:error.message,code:error.code}));

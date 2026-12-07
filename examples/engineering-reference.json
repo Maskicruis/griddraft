@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "title": "工程网络计划 · 14天校核算例",
+  "nodes": [
+    {"id":"A","label":"工作 A","duration":3},
+    {"id":"B","label":"工作 B","duration":4},
+    {"id":"C","label":"工作 C","duration":7},
+    {"id":"D","label":"工作 D","duration":5},
+    {"id":"E","label":"工作 E","duration":2},
+    {"id":"F","label":"工作 F","duration":5},
+    {"id":"G","label":"工作 G","duration":3},
+    {"id":"H","label":"工作 H","duration":5},
+    {"id":"J","label":"工作 J","duration":4}
+  ],
+  "edges": [
+    {"id":"AD","from":"A","to":"D"},
+    {"id":"AE","from":"A","to":"E"},
+    {"id":"BE","from":"B","to":"E"},
+    {"id":"DF","from":"D","to":"F"},
+    {"id":"CG","from":"C","to":"G"},
+    {"id":"EG","from":"E","to":"G"},
+    {"id":"CH","from":"C","to":"H"},
+    {"id":"DJ","from":"D","to":"J"},
+    {"id":"GJ","from":"G","to":"J"}
+  ]
+}
