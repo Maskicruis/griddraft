@@ -34,3 +34,10 @@ test('a broken download preserves the original executable and a valid payload re
   await downloadUpdate(update,target);
   assert.deepEqual(await readFile(target),bytes);
 });
+
+test('updates prefer a verified full project ZIP instead of downloading a lone EXE',()=>{
+  const tag='v1.2.0',name='GridDraft-Project-1.2.0-windows-x64.zip';
+  const r={tag_name:tag,assets:[{name,size:100,digest:'sha256:'+'b'.repeat(64),browser_download_url:'https://github.com/Maskicruis/griddraft/releases/download/'+tag+'/'+name}]};
+  const update=chooseUpdate(r,'1.1.0');assert.equal(update.kind,'project');assert.equal(update.name,name);
+  assert.throws(()=>chooseUpdate({...r,assets:[{...r.assets[0],digest:null}]},'1.1.0'),/缺少可验证/);
+});

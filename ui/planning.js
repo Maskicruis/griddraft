@@ -124,7 +124,7 @@ function renderPlanningDetails(){
 }
 $('planningOpen').onclick=()=>planningAction(async()=>{
   if(!ui.graph)throw Error('请等待画布加载。');planning.demo=false;planning.graph=null;populateConstraints(ui.graph.planning?.config??blankConstraints());
-  $('planningSource').textContent='当前网络：'+ui.graph.title;$('planningDialog').showModal();await durationInfo();$('planningStatus').textContent='先核对工期默认值，再填写资源上限、工序需求与费用口径。';
+  $('planningSource').textContent='当前网络：'+ui.graph.title;if(!$('planningDialog').open)$('planningDialog').show();await durationInfo();$('planningStatus').textContent='先核对工期默认值，再填写资源上限、工序需求与费用口径。';
 });
 $('planningClose').onclick=()=>{if(planning.busy)return;$('planningDialog').close();};
 $('planningDemo').onclick=()=>planningAction(async()=>{const demo=await api.planningDemo();planning.demo=true;planning.graph=demo.graph;populateConstraints(demo.config);$('planningSource').textContent='演示模式：27台风机＋站、线、路（示例工期和价格）';$('planningStatus').textContent='演示数据已载入，当前网络保持原样。';});

@@ -89,6 +89,7 @@ async function run(){
     await page.locator('#projectDialog').waitFor({timeout:15000});
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#projectClose').click();
+    await page.evaluate(()=>{document.querySelector('#agentAutoApply').checked=false;localStorage.setItem('griddraft-auto-apply','off');});
     await page.locator('#reference').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('14 天'));
     assert.equal(await page.locator('#stage [data-kind="activity"]').count(),9);

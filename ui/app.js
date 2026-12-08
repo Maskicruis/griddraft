@@ -403,10 +403,12 @@ async function openGraph(){
   if(opened){await display(opened.graph,{fresh:true,critical:false,timeline:false,view:'auto',workTable:false});ui.file=opened.file;changeDirty(false);}
 }
 $('open').onclick=()=>run(openGraph);
-async function save(as){
+async function save(as,filename){
   if(!ui.graph)return;
-  const file=await api.save(ui.graph,as?null:ui.file);
-  if(file){ui.file=file;changeDirty(false);say('图文件已保存。');}
+  const home=await api.homeStatus();
+  const safeTitle='计划-'+ui.graph.title.replace(/[\\/<>:"|?*\x00-\x1f]/g,'_').replace(/[ .]+$/g,'').slice(0,70);
+  const file=home.ready&&(!ui.file||filename)?(await api.homeExport(ui.graph,{kind:'graph',filename:filename||safeTitle})).path:await api.save(ui.graph,as?null:ui.file);
+  if(file){ui.file=file;changeDirty(false);say('图文件已保存。');}return Boolean(file);
 }
 $('save').onclick=()=>run(()=>save(false));$('saveAs').onclick=()=>run(()=>save(true));
 $('export').onclick=()=>run(async()=>{if(ui.graph&&await api.svg(ui.graph,ui.view==='flow'?ui.critical:ui.view,ui.unit))say('SVG 已导出。');});
@@ -453,4 +455,4 @@ document.addEventListener('keydown',e=>{
   if(k==='s'){e.preventDefault();$('save').click();}
   if(k==='z'&&!e.target.matches('input,textarea,select')){e.preventDefault();$(e.shiftKey?'redo':'undo').click();}
 });
-run(async()=>display(blank(),{fresh:true,view:'flow'}));
+run(async()=>{const opened=await api.startupDocument();await display(opened?.graph??blank(),{fresh:true,view:opened?'auto':'flow'});if(opened){ui.file=opened.file;changeDirty(false);}await api.rendererReady();});

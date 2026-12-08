@@ -60,9 +60,24 @@ function resourceComparison(graph,config,signal){
 }
 app.whenReady().then(async()=>{
   const modelStore=createModelStore(app.getPath('userData'),safeStorage);
-  const durationStore=require('./src/duration-store.cjs').createDurationStore(app.getPath('userData'),path.join(process.env.PORTABLE_EXECUTABLE_DIR||path.dirname(process.execPath),'工期默认值.txt'));
+  const version=app.getVersion(),sourceExecutable=process.env.PORTABLE_EXECUTABLE_FILE||process.execPath;
+  const explicitRoot=process.argv.find(a=>a.startsWith('--project-root='))?.slice(15);
+  const projectHome=require('./src/home-manager.cjs').createHomeManager({userData:app.getPath('userData'),sourceRoot:__dirname,version,executable:sourceExecutable,
+    launcher:app.isPackaged?path.join(process.resourcesPath,'project-launcher.exe'):path.join(__dirname,'build-assets/GridDraft.exe'),explicitRoot,
+    isolated:process.argv.includes('--isolated-test')&&!process.argv.includes('--test-first-run'),development:!app.isPackaged});
+  const initialHome=await projectHome.status();
+  const durationStore=require('./src/duration-store.cjs').createDurationStore(app.getPath('userData'),path.join(initialHome.root||process.env.PORTABLE_EXECUTABLE_DIR||path.dirname(process.execPath),'工期默认值.txt'),
+    {getProjectRoot:async()=> (await projectHome.status()).root});
+  async function migrateDurations(root){
+    const target=await require('./src/project-home.cjs').protectedPath(root,'工期默认值.txt');
+    const previous=await durationStore.read().catch(()=>null),current=require('./src/durations.cjs').parseDurations(await fs.readFile(target,'utf8'));
+    if(previous&&path.resolve(previous.path)!==path.resolve(target)&&current.records.every(r=>r.days===null&&!r.ref&&!r.reference))await durationStore.importBytes(Buffer.from(previous.text));
+    else await durationStore.useFile(target);
+  }
+  if(initialHome.ready){await projectHome.adoptExisting(initialHome.root);await migrateDurations(initialHome.root);}
   const durationDefaults=require('./src/durations.cjs');
   let lastComparison=null;
+  const knownDocuments=new Set();
   let runningAgent=null;
   let agentSession=null,agentConfig='',resetAgent=true;
   let availableUpdate=null;
@@ -71,6 +86,41 @@ app.whenReady().then(async()=>{
   const notify=(stream,event)=>{
     if(window&&!window.isDestroyed())window.webContents.send('grid:'+stream,event);
   };
+  const materials=require('./src/materials.cjs').createMaterialManager({home:projectHome,durationStore,cacheFile:path.join(app.getPath('userData'),'excel-last-import.json'),
+    writeCache:book=>write(path.join(app.getPath('userData'),'excel-last-import.json'),JSON.stringify(book)),
+    chooseFile:async type=>{
+      const extensions={graph:['json'],excel:['xlsx'],project:['txt','md','csv','tsv','json'],duration:['txt'],constraints:['json']}[type];
+      const result=await dialog.showOpenDialog(window,{title:'导入 '+type,properties:['openFile'],filters:[{name:'项目资料',extensions}]});return result.canceled?null:result.filePaths[0];
+    }});
+  route('homeStatus',()=>projectHome.status());
+  route('homeChoose',async()=>{const selected=await dialog.showOpenDialog(window,{title:'选择项目文件夹',properties:['openDirectory','createDirectory']});return selected.canceled?null:selected.filePaths[0];});
+  route('homeCreate',async(root,preserve=true)=>{
+    if(typeof root!=='string'||!path.isAbsolute(root)||path.resolve(root)===path.parse(path.resolve(root)).root)throw Error('请选择独立项目文件夹，不要选择盘符根目录。');
+    const seedText=preserve?(await durationStore.read()).text:null;
+    const result=await projectHome.create(root,seedText);await migrateDurations(result.root);return result;
+  });
+  route('homeUse',async root=>{const result=await projectHome.adoptExisting(root);await migrateDurations(result.root);return result;});
+  route('homeReveal',async()=>shell.openPath(await projectHome.requireHome()));
+  route('homeFiles',()=>projectHome.listFiles());
+  route('homeOpenGraph',async id=>{const value=await projectHome.readFile(id),graph=engine.normalize(JSON.parse(value.bytes.toString('utf8').replace(/^\uFEFF/,'')));knownDocuments.add(path.resolve(value.path));return {graph,file:value.path};});
+  route('adoptFile',token=>{const value=materials.adopt(token);knownDocuments.add(path.resolve(value.file));return value;});
+  route('materialLoad',(type,id)=>{if(!['graph','excel','project','duration','constraints'].includes(type))throw Error('资料类型不支持。');return materials.load(type,id);});
+  route('homeExport',async(graph,options={})=>{
+    const kind=options.kind??'graph';let output;
+    if(kind==='graph')output=JSON.stringify(engine.normalize(graph),null,2)+'\n';
+    else if(kind==='svg')output=(await draw(graph,{networkView:['time','logic','summary'].includes(options.view)?options.view:null,critical:options.critical===true,unit:options.unit})).svg;
+    else if(kind==='events')output=JSON.stringify((await draw(graph,{networkView:'time',unit:options.unit})).network,null,2)+'\n';
+    else if(kind==='comparison'){if(!lastComparison)throw Error('请先完成工作面比选。');output=JSON.stringify(lastComparison,null,2)+'\n';}
+    else if(kind==='project-info'){if(!graph.project)throw Error('当前图没有项目概况和模板。');output=JSON.stringify(graph.project,null,2)+'\n';}
+    else throw Error('导出类型不支持。');
+    const file=await projectHome.writeFile(kind,options.filename||({graph:'项目网络',svg:'网络图',events:'事件数据',comparison:'工作面比选','project-info':'项目概况'}[kind]),output);if(kind==='graph')knownDocuments.add(path.resolve(file.path));return file;
+  });
+  route('startupDocument',async()=>{
+    const file=process.argv.find(a=>a.startsWith('--restore-document='))?.slice(19);if(!file)return null;
+    if(!path.isAbsolute(file)||(await fs.stat(file)).size>32*1024*1024)throw Error('恢复项目文件无效或过大。');
+    const graph=engine.normalize(JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,'')));knownDocuments.add(path.resolve(file));return {graph,file};
+  });
+  route('rendererReady',async()=>require('./src/restart.cjs').acknowledge({root:(await projectHome.status()).root,version,args:process.argv}));
   route('modelSettings',async()=>({version:app.getVersion(),...await modelStore.settings()}));
   route('modelSave',form=>modelStore.save(form));
   route('modelTest',async form=>{
@@ -90,7 +140,11 @@ app.whenReady().then(async()=>{
         await agentSession?.dispose();
         agentSession=null;
         const {createHarnessSession}=await import('./src/harness.mjs');
-        agentSession=await createHarnessSession(credentials,{emit:event=>notify('agentEvent',event),getDurationCatalog:async()=>(await durationStore.read()).catalog,compareResourcePlans:resourceComparison});
+        agentSession=await createHarnessSession(credentials,{emit:event=>notify('agentEvent',event),getDurationCatalog:async()=>(await durationStore.read()).catalog,
+          compareResourcePlans:async(graph,config,signal)=>{const result=await resourceComparison(graph,config,signal);lastComparison=result;notify('agentEvent',{kind:'planning-result',result});return result;},
+          operations:{softwareStatus:async()=>({version,project:await projectHome.status(),model:await modelStore.settings()}),listProjectFiles:()=>projectHome.listFiles(),
+            loadMaterial:(type,id)=>materials.load(type,id),inspectExcel:args=>materials.inspect(args),configureExcel:args=>materials.configure(args),generateExcel:()=>materials.generate(),
+            patchDurations:(patches,hash)=>durationStore.patch(patches,hash),durationHistory:()=>durationStore.history(),restoreDurations:(id,hash)=>durationStore.restore(id,hash)}});
         agentConfig=config;resetAgent=false;
       }
       return await agentSession.run({graph,question,context},{
@@ -126,11 +180,22 @@ app.whenReady().then(async()=>{
     const update=availableUpdate;
     downloading=true;
     try{
-      const result=await dialog.showSaveDialog(window,{title:'保存新版 GridDraft',defaultPath:update.name,filters:[{name:'Windows EXE',extensions:['exe']}]});
-      if(result.canceled)return false;
-      await downloadUpdate(update,result.filePath,percent=>notify('updateProgress',percent));
-      downloadedPath=result.filePath;
+      const root=await projectHome.requireHome(),file=await require('./src/project-home.cjs').protectedPath(root,'更新/'+update.name);
+      await fs.mkdir(path.dirname(file),{recursive:true});
+      await downloadUpdate(update,file,percent=>notify('updateProgress',percent));
+      downloadedPath=file;
       return true;
+    }finally{downloading=false;}
+  });
+  route('updateInstall',async known=>{
+    if(dirty)throw Error('请先保存当前计划再安装更新。');
+    if(downloading||!downloadedPath||availableUpdate?.kind!=='project')throw Error('请先下载完整项目更新包。');
+    downloading=true;
+    try{
+      const bytes=await fs.readFile(downloadedPath);if(require('./src/project-home.cjs').sha(bytes)!==availableUpdate.hash)throw Error('更新包校验失败，请重新下载。');
+      if(known&&!knownDocuments.has(path.resolve(known)))throw Error('请先保存当前项目后再重启。');
+      const result=await projectHome.install(bytes,info=>require('./src/restart.cjs').launchAndConfirm({...info,document:known||null}));
+      setTimeout(()=>app.quit(),250);return result;
     }finally{downloading=false;}
   });
   route('updateReveal',()=>{if(downloadedPath)shell.showItemInFolder(downloadedPath);});
@@ -163,9 +228,10 @@ app.whenReady().then(async()=>{
       worker.once('exit',code=>{clearTimeout(timer);if(code)reject(Error('Excel 读取进程提前退出，请缩小文件后重试。'));});
     });
     await write(path.join(app.getPath('userData'),'excel-last-import.json'),JSON.stringify(result));
+    materials.setBook(result);
     return result;
   });
-  route('excelAnalyze',(sheet,mapping,name)=>require('./src/excel.cjs').analyzeExcel(sheet,mapping,name));
+  route('excelAnalyze',(sheet,mapping,name)=>{materials.setAnalysis(sheet,mapping);return require('./src/excel.cjs').analyzeExcel(sheet,mapping,name);});
   route('excelLast',async()=>{
     try{return JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'excel-last-import.json'),'utf8'));}
     catch{return null;}
@@ -207,7 +273,7 @@ app.whenReady().then(async()=>{
     if(result.canceled)return null;
     const file=result.filePaths[0];
     if((await fs.stat(file)).size>32*1024*1024)throw Error('图文件超过 32 MiB。');
-    return {graph:engine.normalize(JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''))),file};
+    knownDocuments.add(path.resolve(file));return {graph:engine.normalize(JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''))),file};
   });
   route('save',async(graph,known)=>{
     const checked=engine.normalize(graph);
@@ -217,7 +283,10 @@ app.whenReady().then(async()=>{
       if(result.canceled)return null;
       file=result.filePath;
     }
+    const old=await fs.readFile(file).catch(e=>{if(e.code!=='ENOENT')throw e;return null;});
+    const home=await projectHome.status();if(old&&home.ready)await projectHome.writeFile('backup','保存前备份-'+Date.now()+'.json',old);
     await write(file,JSON.stringify(checked,null,2)+'\n');
+    knownDocuments.add(path.resolve(file));
     return file;
   });
   route('svg',async(graph,view,unit)=>{

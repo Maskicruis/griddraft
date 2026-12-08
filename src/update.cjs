@@ -21,14 +21,16 @@ function chooseUpdate(release, current) {
   const there = version.split('.').map(Number);
   const difference = there.map((n,i)=>n-here[i]).find(Boolean)??0;
   if (difference<=0) return {version,current,available:false,notes:''};
-  const name = 'GridDraft-Desktop-'+version+'-x64.exe';
+  const bundleName='GridDraft-Project-'+version+'-windows-x64.zip';
+  const hasBundle=release.assets?.some(item=>item.name===bundleName);
+  const name = hasBundle?bundleName:'GridDraft-Desktop-'+version+'-x64.exe';
   const url = repository+'/releases/download/'+tag+'/'+name;
   const asset = release.assets?.find(item=>item.name===name && item.browser_download_url===url);
   if (!asset || !/^sha256:[a-f\d]{64}$/i.test(asset.digest??'') ||
-    !Number.isSafeInteger(asset.size) || asset.size<1 || asset.size>512*1024*1024) {
+    !Number.isSafeInteger(asset.size) || asset.size<1 || asset.size>800*1024*1024) {
     throw Error('新版发布缺少可验证的 Windows 安装包。');
   }
-  return {version,current,available:true,name,url,hash:asset.digest.slice(7).toLowerCase(),size:asset.size,
+  return {version,current,available:true,name,url,kind:hasBundle?'project':'legacy-exe',hash:asset.digest.slice(7).toLowerCase(),size:asset.size,
     notes:typeof release.body==='string'?release.body.slice(0,900):''};
 }
 

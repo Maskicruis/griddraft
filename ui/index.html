@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
 <title>GridDraft 网络图工作台</title>
-<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script>
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="installation.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script>
 </head>
 <body>
 <header class="masthead">
@@ -37,7 +37,7 @@
       <button id="timelineView" aria-pressed="false">时间轴</button>
       <button id="workList" aria-pressed="false">双代号工作表</button>
       <button id="exportNetworkData">导出事件 JSON</button>
-      <button id="networkAudit" hidden>绘图规则检查</button>
+      <button id="networkAudit" hidden>绘图规则检查</button><button id="projectFolder">项目文件夹</button>
       <button id="networkAuto" hidden>智能适配</button><button id="actualSize">实际大小</button>
       <button id="flowMotion" aria-pressed="true">流动箭线</button>
       <span class="spacer"></span><button id="minus" aria-label="缩小">−</button><button id="fit">全图缩略</button><button id="plus" aria-label="放大">＋</button>
@@ -56,6 +56,15 @@
 </dialog>
 <input id="excelFile" type="file" accept=".xlsx" hidden>
 <input id="durationFile" type="file" accept=".txt" hidden>
+<dialog id="homeDialog" class="home-dialog" aria-labelledby="homeTitle">
+  <h2 id="homeTitle">创建完整项目文件夹</h2><p>固定启动入口与附件一起交付，更新后继续保留你的工期、项目和输出。</p>
+  <label>项目文件夹<input id="homePath" spellcheck="false"></label><button id="homeBrowse">选择文件夹</button>
+  <pre>GridDraft.exe　固定启动入口
+程序/　工期默认值.txt　配置/
+项目/　导入/　导出/　示例/　说明/　更新/</pre>
+  <label class="inline-check"><input id="homePreserve" type="checkbox" checked>保留并迁入当前使用的工期TXT</label>
+  <p id="homeMessage" role="status"></p><div class="actions"><button id="homeLater">稍后</button><button id="homeExisting">使用已有项目文件夹</button><button id="homeCreate" class="primary">创建并进入</button></div>
+</dialog>
 <dialog id="planningDialog" class="planning-dialog" aria-labelledby="planningTitle">
   <header class="service-head"><div><h2 id="planningTitle">施工资源与工作面比选</h2><small id="planningSource"></small></div><div class="actions"><button id="planningCurrent">使用当前网络</button><button id="planningDemo">27台演示</button><button id="planningClose">关闭</button></div></header>
   <div class="planning-layout">
@@ -140,7 +149,7 @@
         <pre id="updateNotes" hidden></pre>
       </div>
       <div class="actions"><button id="showRelease">发布页面</button><button id="updateCheck">检查更新</button>
-        <button id="updateDownload" class="primary" hidden>下载新版</button><button id="updateReveal" hidden>打开文件位置</button></div>
+        <button id="updateDownload" class="primary" hidden>下载完整项目更新</button><button id="updateInstall" class="primary" hidden>安装并重启</button><button id="updateReveal" hidden>打开文件位置</button></div>
     </section>
     <section data-setting-panel="plugins" class="settings-section" hidden>
       <h3>第三方插件</h3>
@@ -153,6 +162,7 @@
   <header class="service-head"><div><h2 id="agentTitle">计划智能体</h2><small>DeepSeek Harness</small></div>
     <div class="actions"><button id="agentReset">新对话</button><button id="agentClose" aria-label="关闭计划智能体">×</button></div></header>
   <div id="agentContext" class="agent-context"></div>
+  <label class="agent-auto"><input id="agentAutoApply" type="checkbox" checked>自动应用可撤销修改 <small>关闭后审阅草稿</small></label>
   <div id="agentMessages" class="agent-messages" role="log" aria-label="计划对话"></div>
   <section id="agentDraft" class="agent-draft" hidden aria-label="试算草稿">
     <strong id="draftTitle"></strong><ul id="draftChanges"></ul><p id="draftIssues" class="form-error"></p>

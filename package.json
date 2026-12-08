@@ -2,7 +2,7 @@
   "name": "griddraft",
   "productName": "GridDraft",
   "description": "Desktop and command-line editor for directed network diagrams",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "license": "MIT",
   "author": "GridDraft contributors",
   "main": "src/engine.cjs",
@@ -26,7 +26,9 @@
   "scripts": {
     "start": "electron desktop.cjs",
     "test": "node --test test/*.test.cjs",
-    "build:desktop": "electron-builder --win portable"
+    "prebuild:desktop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1",
+    "build:desktop": "electron-builder --win portable",
+    "build:project": "node scripts/package-project.cjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
@@ -82,10 +84,12 @@
       "ui/**",
       "examples/**",
       "schema/**",
+      "docs/**",
       "LICENSE",
       "THIRD_PARTY.md",
       "package.json"
     ],
+    "extraResources": [{"from":"build-assets/GridDraft.exe","to":"project-launcher.exe"}],
     "win": {
       "target": [
         "portable"
@@ -95,7 +99,7 @@
     },
     "portable": {
       "artifactName": "GridDraft-Desktop-${version}-x64.exe",
-      "unpackDirName": "griddraft-060"
+      "unpackDirName": "griddraft-061"
     }
   }
 }

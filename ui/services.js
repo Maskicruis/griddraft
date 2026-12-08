@@ -47,12 +47,13 @@ async function modelAction(action) {
   }
 }
 
-function openSettings() {
+async function openSettings(section='model') {
+  if(typeof section!=='string')section='model';
   const dialog=$('settingsDialog');
   if(!dialog.open)dialog.showModal();
-  settingsTab('model');
+  settingsTab(section);
   const request=++settingsRequest;
-  if(!modelBusy)modelAction(async()=>{
+  if(!modelBusy)await modelAction(async()=>{
     statusLine('modelStatus','正在读取设置…');
     const saved=await api.modelSettings();
     if(request!==settingsRequest||!dialog.open)return;
@@ -76,7 +77,7 @@ modelFields.provider.onchange=()=>{
 };
 $('modelTest').onclick=()=>{
   if(!form.reportValidity())return;
-  modelAction(async()=>{
+  return modelAction(async()=>{
     statusLine('modelStatus','正在通过 Harness 测试模型…');
     await api.modelTest(readModelForm());
     statusLine('modelStatus','连接成功，可以保存配置。');
@@ -94,34 +95,43 @@ form.onsubmit=event=>{
 async function updateAction(action) {
   if(updatesBusy)return;
   updatesBusy=true;
-  $('updateCheck').disabled=$('updateDownload').disabled=true;
+  $('updateCheck').disabled=$('updateDownload').disabled=$('updateInstall').disabled=true;
   try { await action(); }
   catch(error) { statusLine('updateStatus',error.message,true); }
   finally {
     updatesBusy=false;
-    $('updateCheck').disabled=$('updateDownload').disabled=false;
+    $('updateCheck').disabled=$('updateDownload').disabled=$('updateInstall').disabled=false;
   }
 }
 
 $('showRelease').onclick=()=>api.releasePage().catch(error=>statusLine('updateStatus',error.message,true));
+let offeredUpdate=null;
 $('updateCheck').onclick=()=>updateAction(async()=>{
   statusLine('updateStatus','正在检查 GitHub 正式发布…');
-  $('updateDownload').hidden=$('updateNotes').hidden=$('updateReveal').hidden=true;
+  $('updateDownload').hidden=$('updateNotes').hidden=$('updateReveal').hidden=$('updateInstall').hidden=true;
   const update=await api.updateCheck();
+  offeredUpdate=update;
   statusLine('updateStatus',update.available?'可用新版 V'+update.version:'当前 V'+update.current+' 已是最新版本');
   $('updateDownload').hidden=!update.available;
   $('updateNotes').hidden=!update.notes;
   $('updateNotes').textContent=update.notes;
 });
 $('updateDownload').onclick=()=>updateAction(async()=>{
-  statusLine('updateStatus','选择保存位置…');
+  const home=await ensureProjectHome();if(!home.ready)throw Error('请先创建项目文件夹。');
+  statusLine('updateStatus','下载完整项目更新包…');
   const progress=$('updateProgress');
   progress.value=0;
   try{
     const completed=await api.updateDownload();
     statusLine('updateStatus',completed?'下载和 SHA‑256 校验完成。':'已取消下载。');
     $('updateReveal').hidden=!completed;
+    $('updateInstall').hidden=!completed||offeredUpdate?.kind!=='project';
   }finally{progress.hidden=true;}
+});
+$('updateInstall').onclick=()=>updateAction(async()=>{
+  if(ui.dirty){await save(false);if(ui.dirty)throw Error('请保存当前计划后再安装。');}
+  statusLine('updateStatus','正在安装附件并等待新版窗口就绪…');
+  await api.updateInstall(ui.file);statusLine('updateStatus','新版已启动，正在关闭旧窗口。');
 });
 $('updateReveal').onclick=()=>api.updateReveal().catch(error=>statusLine('updateStatus',error.message,true));
 api.updateProgress(percent=>{
@@ -133,7 +143,11 @@ api.updateProgress(percent=>{
 const conversation = {running:false,output:null,draft:null,actions:[],planStamp:null,generation:0,activeGeneration:null,started:false};
 const toolNames={inspect_schedule:'检查当前网络',list_tasks:'查找工序',list_links:'查找连线',
   simulate_durations:'试算工期变更',edit_network:'修改网络图草稿',replace_network:'创建完整网络图',
-  undo_draft:'撤销草稿修改',discard_draft:'放弃草稿',interface_action:'准备界面操作',list_duration_defaults:'查询本地工期TXT',inspect_planning_constraints:'检查资源边界',set_planning_constraints:'设置资源边界草稿',compare_workfaces:'比较工作面方案'};
+  undo_draft:'撤销草稿修改',discard_draft:'放弃草稿',interface_action:'准备界面操作',list_duration_defaults:'查询本地工期TXT',inspect_planning_constraints:'检查资源边界',set_planning_constraints:'设置资源边界草稿',compare_workfaces:'比较工作面方案',
+  software_status:'读取软件状态',list_project_files:'查找项目资料',load_material:'导入项目资料',inspect_excel_import:'检查Excel资料',configure_excel_import:'配置Excel字段',generate_from_excel:'生成Excel网络',
+  update_duration_defaults:'更新默认工期并备份',apply_duration_defaults:'应用默认工期',duration_history:'查询工期备份',restore_duration_defaults:'恢复工期默认值',check_diagram_rules:'校核绘图规则'};
+try{$('agentAutoApply').checked=localStorage.getItem('griddraft-auto-apply')!=='off';}catch{}
+$('agentAutoApply').onchange=()=>{try{localStorage.setItem('griddraft-auto-apply',$('agentAutoApply').checked?'on':'off');}catch{}};
 
 function appendMessage(text,role) {
   const message=el('p',text,'agent-message '+role);
@@ -165,7 +179,7 @@ function resetConversation() {
   conversation.output=null;
   showDraft(null,null);
   $('agentMessages').replaceChildren();
-  appendMessage('可以创建网络、增删工序和连线、连续修改草稿，也可切换视图、定位、保存和导出。','assistant');
+  appendMessage('可以直接说：创建27台风机的项目；把风机垫层默认改为3天并应用；按2、3个工作面比较；保存项目并导出SVG。也可通过对话导入资料、配置资源、打开设置和更新。密钥请在本地模型设置输入。','assistant');
 }
 
 function updateAgentContext(){
@@ -196,7 +210,12 @@ resetConversation();
 
 api.agentEvent(event=>{
   if(!conversation.running||conversation.activeGeneration!==conversation.generation)return;
-  if(event.kind==='tool'){
+  if(event.kind==='notice')appendMessage(event.text,'tool');
+  else if(event.kind==='planning-result'){
+    planning.result=event.result;planning.demo=false;planning.graph=null;planning.config=event.result.config;renderPlanningResult();
+    const b=el('button','查看工作面比选结果');b.type='button';b.onclick=()=>{if(!$('planningDialog').open)$('planningDialog').show();populateConstraints(event.result.config);planning.result=event.result;renderPlanningResult();$('planningSource').textContent='智能体本地计算结果';};
+    $('agentMessages').append(b);
+  }else if(event.kind==='tool'){
     if(conversation.output&&!conversation.output.textContent)conversation.output.remove();
     appendMessage(toolNames[event.name]??'处理计划数据','tool');
     conversation.output=null;
@@ -212,6 +231,8 @@ $('agentForm').onsubmit=async event=>{
   event.preventDefault();
   const question=$('agentQuestion').value.trim();
   if(!question||!ui.graph||conversation.running)return;
+  const local=localAgentCommand(question);
+  if(local){$('agentQuestion').value='';appendMessage(question,'user');try{await run(()=>executeInterfaceActions([local]));}catch(e){appendMessage(e.message,'assistant');}return;}
   const generation=conversation.generation;
   const stamp=JSON.stringify(ui.graph);
   const plan=ui.graph;
@@ -240,7 +261,14 @@ $('agentForm').onsubmit=async event=>{
     if(!conversation.output?.textContent)appendMessage(result.answer,'assistant');
     showDraft(result.draft,stamp);
     conversation.actions=result.actions;
-    if(!result.draft){
+    if(result.draft&&$('agentAutoApply').checked&&!result.draft.issues.length&&JSON.stringify(ui.graph)===stamp){
+      await run(async()=>{
+        await backupBeforeImport(result.actions);
+        const graph=await api.agentApply(ui.graph,result.draft.id);await display(graph,{change:true,fitView:true});showDraft(null,null);
+        appendMessage('已自动应用 '+result.draft.changes.length+' 项可撤销修改。','tool');
+        await executeInterfaceActions(result.actions);
+      });
+    }else if(!result.draft){
       if(JSON.stringify(ui.graph)===stamp)await run(()=>executeInterfaceActions(result.actions));
       else if(result.actions.length)appendMessage('当前图已变化，请重新请求界面操作。','assistant');
     }
@@ -269,6 +297,7 @@ $('draftApply').onclick=()=>{
     return;
   }
   run(async()=>{
+    await backupBeforeImport(conversation.actions);
     const graph=await api.agentApply(ui.graph,conversation.draft.id);
     await display(graph,{change:true,fitView:true});
     showDraft(null,null);
@@ -280,6 +309,7 @@ $('draftApply').onclick=()=>{
 };
 
 async function executeInterfaceActions(actions){
+  try{
   for(const action of actions){
     switch(action.action){
       case 'view':{
@@ -309,12 +339,53 @@ async function executeInterfaceActions(actions){
       case 'undo':await restoreHistory(ui.previous,ui.next);break;
       case 'redo':await restoreHistory(ui.next,ui.previous);break;
       case 'open':await openGraph();return;
-      case 'save':await save(false);break;
-      case 'save_as':await save(true);break;
-      case 'export_svg':if(await api.svg(ui.graph,ui.view==='flow'?ui.critical:ui.view,ui.unit))say('SVG 已导出。');break;
-      case 'export_events':if(await api.networkData(ui.graph,ui.unit))say('事件 JSON 已导出。');break;
+      case 'save':if(await save(false,action.filename))appendMessage('保存操作已完成。','tool');else appendMessage('保存已取消。','tool');break;
+      case 'save_as':await save(true,action.filename);break;
+      case 'export_svg':case 'export_events':case 'export_comparison':case 'export_project_info':{
+        const home=await ensureProjectHome();if(!home.ready)throw Error('请先创建项目文件夹。');
+        const kind={export_svg:'svg',export_events:'events',export_comparison:'comparison',export_project_info:'project-info'}[action.action];
+        const result=await api.homeExport(ui.graph,{kind,filename:action.filename,view:ui.view==='flow'?'flow':ui.view,critical:ui.critical,unit:ui.unit});
+        say('已导出：'+result.relative);appendMessage('已导出到项目文件夹：'+result.relative,'tool');break;
+      }
+      case 'adopt_file':{
+        const loaded=await api.adoptFile(action.token),same=JSON.stringify(ui.graph)===JSON.stringify(loaded.graph);
+        ui.file=loaded.file;ui.previous=same?[]:[loaded.graph];ui.next=[];changeDirty(!same);refresh();break;
+      }
+      case 'clear_file':ui.file=null;changeDirty(true);break;
+      case 'new':if(guard())await display(blank(),{fresh:true,critical:false,timeline:false,view:'flow',workTable:false});break;
+      case 'project_info':await openProject();break;
+      case 'show_planning':await openPlanningForAgent();break;
+      case 'show_durations':await openPlanningForAgent();document.querySelector('[data-planning-tab=durations]').click();break;
+      case 'show_settings':await openSettings(action.section);break;
+      case 'configure_model':await openSettings('model');for(const key of ['provider','endpoint','model'])modelFields[key].value=action[key];statusLine('modelStatus','模型参数已填入，密钥仅在本地输入。');break;
+      case 'test_model':await $('modelTest').onclick();break;
+      case 'save_model':await modelAction(async()=>{const saved=await api.modelSave(readModelForm());populateModel(saved);statusLine('modelStatus','模型配置已保存。');});break;
+      case 'check_updates':await openSettings('updates');await $('updateCheck').onclick();break;
+      case 'download_update':await openSettings('updates');await $('updateDownload').onclick();break;
+      case 'install_update':await $('updateInstall').onclick();break;
+      case 'open_project_folder':{const h=await ensureProjectHome();if(h.ready)await api.homeReveal();break;}
+      case 'project_setup':await ensureProjectHome(true);break;
+      case 'zoom':ui.zoom=action.scale;frameZoom();break;
+      case 'fit':fit();break;
+      case 'actual_size':ui.zoom=1;frameZoom();break;
+      case 'motion':if(ui.motion!==action.enabled)$('flowMotion').onclick();break;
+      case 'select_unit':ui.selected=null;await display(ui.graph,{unit:action.unit,view:action.unit&&ui.view==='summary'?'logic':ui.view,fitView:true});break;
+      case 'show_audit':if(!ui.network)await display(ui.graph,{view:'time',timeline:false,workTable:false});$('networkAudit').onclick();break;
+      case 'show_reference':case 'show_demo':if(guard())await display(await api[action.action==='show_reference'?'reference':'demo'](),{fresh:true,critical:false,timeline:false,view:'time',workTable:false});break;
+      case 'import_excel':await api.materialLoad('excel');await $('excelOpen').onclick();break;
+      case 'import_durations':await api.materialLoad('duration');await $('planningOpen').onclick();document.querySelector('[data-planning-tab=durations]').click();break;
+      case 'import_project':{const loaded=await api.materialLoad('project');if(loaded&&guard()){await display(loaded.graph,{fresh:true,view:'auto'});changeDirty(true);}break;}
     }
   }
+  }catch(error){appendMessage('操作未完成：'+error.message,'assistant');throw error;}
+}
+
+async function backupBeforeImport(actions){if(ui.dirty&&actions.some(a=>a.action==='adopt_file')){const home=await api.homeStatus();if(home.ready)await api.homeExport(ui.graph,{kind:'graph',filename:'导入前自动恢复-'+Date.now()+'.json'});}}
+async function openPlanningForAgent(){const result=planning.result;await $('planningOpen').onclick();if(result){populateConstraints(result.config);planning.result=result;renderPlanningResult();}}
+function localAgentCommand(text){
+  const value=text.trim().replace(/[。！!？?]+$/,'');
+  const commands={'打开设置':{action:'show_settings',section:'model'},'打开模型设置':{action:'show_settings',section:'model'},'配置API':{action:'show_settings',section:'model'},'打开项目文件夹':{action:'open_project_folder'},'检查更新':{action:'check_updates'},'下载更新':{action:'download_update'},'安装并重启':{action:'install_update'}};
+  return commands[value]??null;
 }
 
 $('draftPreview').onclick=()=>run(async()=>{

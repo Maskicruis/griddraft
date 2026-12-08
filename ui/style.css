@@ -1,4 +1,5 @@
 :root{font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;color:#19324d;background:#edf3f9;--border:#d5e1ed;--muted:#576e86;--accent:#0a639b;--bg:#f9fbfe}
+.home-dialog{width:min(680px,94vw);padding:24px}.home-dialog h2{font-size:21px}.home-dialog p{line-height:1.7}.home-dialog input:not([type=checkbox]){width:100%;min-width:0}.home-dialog pre{padding:16px;background:#edf4fa;line-height:1.8;white-space:pre-wrap}.home-dialog .actions{flex-wrap:wrap}.home-dialog .inline-check{display:flex;align-items:center;gap:7px}.agent-auto{display:flex;align-items:center;gap:6px;padding:8px 16px;font-size:12px;margin:0}.agent-auto small{color:var(--muted)}.agent-dialog{z-index:130}.planning-dialog{z-index:80}
 .duration-preview td small{display:block;color:#61768b;font-weight:400;margin-top:4px}.plan-method-notes{padding:8px 10px;margin:12px 0;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:12px}.plan-method-notes summary{cursor:pointer}
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{margin:0;display:grid;grid-template-rows:65px 1fr;height:100vh}
@@ -111,3 +112,6 @@ dialog label{display:grid;gap:5px;margin-top:10px;font-size:13px}dialog .actions
 .project-footer{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;gap:12px;border-top:1px solid var(--border);font-size:12px}
 .project-notice{background:#fff8e9;color:#785713;padding:7px 12px;border-bottom:1px solid #e9d5aa;font-size:11px;line-height:1.5}
 .objects footer #projectOpen{margin-bottom:6px;font-size:12px}
+
+.planning-dialog{position:fixed;inset:3vh 1.5vw;margin:auto;box-shadow:0 20px 90px #14283c55}
+@media(min-width:1100px){body:has(#agentDialog[open]) .planning-dialog{left:12px;right:466px;width:auto;margin:0}body:has(#agentDialog[open]) .planning-layout{grid-template-columns:minmax(280px,38%) minmax(0,1fr)}}

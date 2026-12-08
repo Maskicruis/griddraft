@@ -99,11 +99,13 @@ async function populateProject(brief){
   statusLine('projectStatus',brief.notes?.join(' ')||'工期默认值由本地TXT读取；未填写的工序仍为占位，确认后生成。');
 }
 
-async function openProject(){
+async function openProject({automatic=false}={}){
+  const home=await ensureProjectHome();if(home.cancelled)return;
+  if(automatic&&!home.skipSetup){$('agentOpen').click();return;}
   if(!$('projectDialog').open)$('projectDialog').showModal();
   await projectAction(()=>populateProject(ui.graph?.project??{units:[]}));
 }
-$('projectOpen').onclick=openProject;
+$('projectOpen').onclick=()=>openProject();
 $('projectClose').onclick=()=>$('projectDialog').close();
 $('projectRead').onclick=()=>projectAction(async()=>{
   const raw=$('projectText').value;
@@ -174,6 +176,6 @@ $('unitScope').onchange=()=>run(async()=>{
 });
 document.addEventListener('griddraft:context-changed',refreshProjectNotice);
 document.addEventListener('griddraft:plan-opened',()=>{
-  if(!ui.graph.nodes.length)openProject();
+  if(!ui.graph.nodes.length)openProject({automatic:true});
 });
-if(ui.graph&&!ui.graph.nodes.length)openProject();
+if(ui.graph&&!ui.graph.nodes.length)openProject({automatic:true});
