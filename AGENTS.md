@@ -4,8 +4,10 @@
 
 The user's authoritative reference for all future default substation networks is
 `00126.xlsx` (Sheet1, A1:F192; 191 records). The verified local source is
-`E:/中车扶余数字孪生/00126.xlsx`, SHA-256
+`E:/中车扶余数字孪生/00工作区/00126.xlsx`, SHA-256
 `a6db118dfb42023d4cc709f2488543c8e7f115ec2dc9374941e16ce823cea2db`.
+This workspace path was reaffirmed by the user. The older root-level copy has
+the same hash; use the workspace file as the canonical source going forward.
 Use the workbook's work breakdown, procedure names, durations in working days,
 and planned dates. Do not silently replace these with the old seven-step,
 one-day placeholder substation skeleton or invented durations. Keep project
