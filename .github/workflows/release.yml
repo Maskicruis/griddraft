@@ -47,14 +47,18 @@ jobs:
           npm run build:project
           if ($LASTEXITCODE -ne 0) { throw 'Complete project packaging failed.' }
           ./scripts/package-cli.ps1 -NodeLicense $license
+          npm run build:complete
+          if ($LASTEXITCODE -ne 0) { throw 'All-in-one packaging failed.' }
       - name: Verify packaged CLI and desktop
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          $cliDirectory = Join-Path $env:RUNNER_TEMP 'GridDraft CLI test'
+          $projectDirectory = Join-Path $env:RUNNER_TEMP 'GridDraft complete test'
+          $cliDirectory = Join-Path $projectDirectory 'GridDraft项目/工具/命令行'
           $bundle = "dist/GridDraft-CLI-$version-windows-x64.zip"
           $desktop = "dist/GridDraft-Desktop-$version-x64.exe"
-          Expand-Archive -LiteralPath $bundle -DestinationPath $cliDirectory
+          $complete = "dist/GridDraft-All-in-One-$version-windows-x64.zip"
+          Expand-Archive -LiteralPath $complete -DestinationPath $projectDirectory
           $cli = Join-Path $cliDirectory 'griddraft.cmd'
           $plan = Join-Path $cliDirectory 'examples/fuyu-demo.json'
           $versionFromCli = & $cli --version
@@ -89,15 +93,13 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or ($summary -join "`n" | ConvertFrom-Json).repeatedGroups -lt 1) { throw 'CLI failed to identify repeated modules.' }
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
           if ($LASTEXITCODE -ne 0) { throw 'Playwright setup failed.' }
-          $projectDirectory = Join-Path $env:RUNNER_TEMP 'GridDraft project test'
-          Expand-Archive -LiteralPath "dist/GridDraft-Project-$version-windows-x64.zip" -DestinationPath $projectDirectory
           $launcher = Join-Path $projectDirectory 'GridDraft项目/GridDraft.exe'
           node test/verify-desktop.cjs $launcher (Join-Path $env:RUNNER_TEMP 'griddraft-ui-proof')
           if ($LASTEXITCODE -ne 0) { throw 'Packaged desktop smoke test failed.' }
           node test/verify-project.cjs $desktop (Join-Path $env:RUNNER_TEMP 'griddraft-project-proof')
           if ($LASTEXITCODE -ne 0) { throw 'Complete project deployment or conversational workflow failed.' }
           Copy-Item -LiteralPath README.md -Destination 'dist/QUICKSTART.md'
-          $assets = @($desktop, $bundle, "dist/GridDraft-Project-$version-windows-x64.zip", 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
+          $assets = @($desktop, $bundle, $complete, "dist/GridDraft-Project-$version-windows-x64.zip", 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
           $checksums = foreach ($asset in $assets) {
             $hash = Get-FileHash -LiteralPath $asset -Algorithm SHA256
             "$($hash.Hash.ToLowerInvariant())  $(Split-Path $asset -Leaf)"
@@ -111,6 +113,7 @@ jobs:
             dist/GridDraft-Desktop-*-x64.exe
             dist/GridDraft-CLI-*-windows-x64.zip
             dist/GridDraft-Project-*-windows-x64.zip
+            dist/GridDraft-All-in-One-*-windows-x64.zip
             dist/GridDraft-Time-Scaled-Example.svg
             dist/GridDraft-Excel-Plan-Example.xlsx
             dist/GridDraft-Module-Summary-Example.svg

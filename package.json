@@ -28,7 +28,8 @@
     "test": "node --test test/*.test.cjs",
     "prebuild:desktop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1",
     "build:desktop": "electron-builder --win portable",
-    "build:project": "node scripts/package-project.cjs"
+    "build:project": "node scripts/package-project.cjs",
+    "build:complete": "node scripts/package-complete.cjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

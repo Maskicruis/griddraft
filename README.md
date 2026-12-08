@@ -75,7 +75,7 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 5. 可通过对话导入项目/网络/Excel/资源JSON/工期TXT，检查Excel字段并生成网络，修改默认工期及恢复备份，设置资源并比选工作面，切换视图、定位、排版、保存、导出SVG、事件及比选JSON。项目文件夹内已列出的文件可直接引用；其他文件由本地选择器选择。API密钥在本地设置中输入。
 6. 从「设置 → 软件更新」检查并下载完整项目ZIP，保存工作后点击「安装并重启」。附件会同步维护，用户修改的TXT和配置保留。仅在新版窗口就绪后关闭旧窗口，启动未确认则恢复旧入口。「第三方插件」保留后续扩展入口。
 
-V0.6.1起，推荐下载 `GridDraft-Project-0.6.1-windows-x64.zip`，解压后双击 `GridDraft项目/GridDraft.exe`。完整目录含程序、工期TXT、配置、示例、说明，以及项目/导入/导出文件夹。单个桌面EXE首次启动也可创建同样的完整目录；交付时请保留整个目录。详见 [项目安装与对话操作](docs/project-installation.md)。
+V0.6.1起，推荐下载 **GridDraft-All-in-One-0.6.1-windows-x64.zip**，完整解压后双击 `GridDraft项目/GridDraft.exe`。一个压缩包带齐桌面程序、运行依赖、工期TXT、配置、示例、说明，以及可直接使用的命令行工具与Node.js运行时；无需另装Node.js或下载其他程序附件。命令行入口为 `工具/命令行/griddraft.cmd`。API密钥由用户自行配置。Project ZIP用于较小的桌面目录包及程序内更新；单个桌面EXE首次启动也可创建桌面目录。详见 [项目安装与对话操作](docs/project-installation.md)。
 
 桌面端嵌入 DeepSeek Harness 的官方代理循环和模型适配器，提供整图创建、结构编辑、分页查询、草稿撤销、试算和界面操作工具。查询覆盖当前整图，按需分页读取。同一软件进程中的会话会持续保留，点击「新对话」可重新开始。复杂图可以分轮构建和修改。运行时会向所配置的模型服务发送会话和相关计划数据。[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.3)
 

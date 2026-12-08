@@ -1,6 +1,8 @@
 # 完整项目文件夹与对话操作
 
-下载完整项目ZIP并解压，会得到 `GridDraft项目` 文件夹。双击其中的 `GridDraft.exe`，由固定入口启动当前版本。只下载单个桌面EXE时，首次启动也可创建同样的项目文件夹；安装过程会补齐附件。
+推荐下载 **GridDraft-All-in-One-版本-windows-x64.zip**。一个压缩包包含桌面EXE、运行依赖、可直接使用的命令行工具及其Node.js运行时、工期TXT、配置、示例和说明。完整解压后得到 `GridDraft项目` 文件夹，双击其中的 `GridDraft.exe`；不需要再下载其他程序附件、安装Node.js或执行npm。
+
+命令行入口是 `工具/命令行/griddraft.cmd`，可在终端执行 `griddraft.cmd --version`。在线AI仍需自行配置API和密钥。体积较小的Project ZIP用于桌面目录交付及程序内更新；单独桌面EXE首次启动也可创建桌面项目文件夹。
 
 ```text
 GridDraft项目/
@@ -13,6 +15,7 @@ GridDraft项目/
   导出/                        SVG、事件、方案JSON
   示例/                        Excel导入、网络和资源演示
   说明/                        使用说明和更新参考
+  工具/命令行/                 griddraft.cmd、node.exe及完整依赖
   更新/                        更新包与恢复文件
 ```
 
