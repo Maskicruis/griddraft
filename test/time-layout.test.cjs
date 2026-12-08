@@ -76,3 +76,23 @@ test('manual scale remains uniform and animation does not change time or geometr
   assert.match(renderNetwork(network,{view:'logic',animated:true}),/grid-flow/);
   assert.throws(()=>renderNetwork(network,{pixelsPerDay:0}),/像素/);
 });
+
+test('short-duration multi-unit projects keep landscape proportions without creating rows for same-time dummies',()=>{
+  const projects=require('../src/project.cjs');
+  for(const count of [10,27]){
+    const graph=projects.generateProject({version:1,name:'并行机组布局',units:[{type:'wind',count},{type:'substation',count:1}]}).graph;
+    const network=buildNetwork(graph),snapshot=JSON.stringify(network);
+    for(const viewport of [{width:900,height:600},{width:1400,height:650}])for(const geometry of [timeGeometry,logicGeometry]){
+      const layout=geometry(network,{viewport}),ratio=layout.width/layout.height;
+      assert.ok(ratio>=1&&ratio<=2.8,'Diagram should fill a landscape canvas instead of forming a narrow strip: '+ratio);
+      assert.equal(layout.labels.size,network.arrows.filter(a=>a.activityId||a.kind==='lag').length);
+      for(const a of network.arrows)assert.ok(Number.isFinite(layout.routeY.get(a.id)));
+      if(geometry===timeGeometry){
+        assert.ok(layout.scale>120,'Automatic short-duration work must not inherit the manual scale cap');
+        assert.ok(layout.height<(count===10?2000:4600),'Same-time dummy rows must not leave a long empty tail');
+        for(const event of network.events)assert.ok(Math.abs(layout.locations.get(event.id).x-layout.margin-event.early*layout.scale)<1e-6);
+      }
+    }
+    assert.equal(JSON.stringify(network),snapshot);
+  }
+});

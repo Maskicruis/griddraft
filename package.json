@@ -2,7 +2,7 @@
   "name": "griddraft",
   "productName": "GridDraft",
   "description": "Desktop and command-line editor for directed network diagrams",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "license": "MIT",
   "author": "GridDraft contributors",
   "main": "src/engine.cjs",
@@ -90,7 +90,12 @@
       "THIRD_PARTY.md",
       "package.json"
     ],
-    "extraResources": [{"from":"build-assets/GridDraft.exe","to":"project-launcher.exe"}],
+    "extraResources": [
+      {
+        "from": "build-assets/GridDraft.exe",
+        "to": "project-launcher.exe"
+      }
+    ],
     "win": {
       "target": [
         "portable"
@@ -100,7 +105,7 @@
     },
     "portable": {
       "artifactName": "GridDraft-Desktop-${version}-x64.exe",
-      "unpackDirName": "griddraft-061"
+      "unpackDirName": "griddraft-062"
     }
   }
 }

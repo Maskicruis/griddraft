@@ -19,6 +19,9 @@ function candidate(network,scale,viewport,view='time'){
   const sorted=network.arrows.slice().sort((a,b)=>Number(b.critical)-Number(a.critical)||a.earlyStart-b.earlyStart||a.from-b.from||a.to-b.to);
   for(const arrow of sorted){
     const a=margin+clock(eventById.get(arrow.from))*scale,b=margin+clock(eventById.get(arrow.to))*scale;
+    // A same-time dummy has no horizontal segment: reserving another full row
+    // for it creates a large empty tail near common energization milestones.
+    if(arrow.kind==='dummy'&&a===b){routes.set(arrow.id,preferred.get(arrow.from)??0);continue;}
     let label;
     if(arrow.activityId||arrow.kind==='lag'){
       const lines=wrap(arrow.label,210),boxWidth=Math.max(70,...lines.map(measure))+12,height=lines.length*18;
@@ -52,8 +55,8 @@ function candidate(network,scale,viewport,view='time'){
   const titleLines=wrap(network.title,(width-56)/1.62),rulerTop=84+(titleLines.length-1)*24;
   const baseline=[];let cursor=rulerTop+44;
   for(let lane=0;lane<count;lane++){
-    const height=Math.max(18,...[...labels.values()].filter(box=>box.lane===lane).map(box=>box.height));
-    baseline[lane]=cursor+height+18;cursor=baseline[lane]+68;
+    const height=Math.max(0,...[...labels.values()].filter(box=>box.lane===lane).map(box=>box.height));
+    baseline[lane]=cursor+height+18;cursor=baseline[lane]+(height?48:26);
   }
   for(const box of labels.values()){box.top=baseline[box.lane]-box.height-16;box.durationY=baseline[box.lane]+23;}
   for(const p of positions.values())p.y=baseline[p.lane];
@@ -65,10 +68,19 @@ function candidate(network,scale,viewport,view='time'){
 
 function geometry(network,{pixelsPerDay,viewport={width:1200,height:720},view='time'}={}){
   viewport={width:clamp(Number(viewport?.width)||1200,650,2200),height:clamp(Number(viewport?.height)||720,400,1400)};
-  if(view==='logic')return [180,250,340].map(scale=>candidate(network,scale,viewport,view)).sort((a,b)=>a.score-b.score)[0];
-  if(pixelsPerDay)return candidate(network,Math.min(pixelsPerDay,150000/Math.max(1,network.duration)),viewport);
-  const widths=[viewport.width*1.05,viewport.width*1.5,2200,3200,4800,7200];
-  const candidates=widths.map(width=>candidate(network,clamp((width-320)/Math.max(1,network.duration),.001,120),viewport));
+  if(pixelsPerDay&&view==='time')return candidate(network,Math.min(pixelsPerDay,150000/Math.max(1,network.duration)),viewport);
+  const axis=Math.max(1,view==='time'?network.duration:Math.max(...network.events.map(e=>e.layer)));
+  // A manual pixels/day setting is deliberately bounded by the public API.
+  // Auto layout must be able to grow past that bound: one-day template work
+  // otherwise forces names onto dozens of extra rows, making a vertical strip.
+  const target=clamp(viewport.width/viewport.height,1.35,2.4),area=network.arrows.length*220*96;
+  const estimate=clamp(Math.sqrt(area*target),viewport.width,24000);
+  const widths=[viewport.width,viewport.width*1.5,2200,3200,4800,7200,10800,16000,estimate*.8,estimate*1.15];
+  const candidates=[...new Set(widths.map(w=>Math.round(w/40)*40))].map(width=>candidate(network,clamp((width-320)/axis,.001,150000/axis),viewport,view));
+  // Refine near the best width, after lane packing has accounted for actual
+  // labels and the logical clock. Text and engineering time remain unscaled.
+  const best=candidates.slice().sort((a,b)=>a.score-b.score)[0];
+  for(const factor of [.85,1.15])candidates.push(candidate(network,Math.min(best.scale*factor,150000/axis),viewport,view));
   return candidates.sort((a,b)=>a.score-b.score)[0];
 }
 const timeGeometry=(network,options)=>geometry(network,{...options,view:'time'});

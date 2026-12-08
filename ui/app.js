@@ -41,7 +41,7 @@ function fit({readable=false}={}){
   if(!svg||ui.timeline||ui.workTable)return;
   const {width,height}=svg.viewBox.baseVal,view=$('canvas');
   ui.zoom=Math.max(.05,Math.min(1.25,(view.clientWidth-28)/width,(view.clientHeight-36)/height));
-  if(readable&&ui.view==='time')ui.zoom=Math.max(.78,ui.zoom);
+  if(readable&&['time','logic'].includes(ui.view))ui.zoom=Math.max(.78,ui.zoom);
   frameZoom();
   view.scrollTo(0,0);
 }
@@ -83,7 +83,7 @@ function refresh(){
   $('summaryView').hidden=!ui.graph.nodes.some(node=>node.unit);
   $('summaryView').setAttribute('aria-pressed',String(ui.view==='summary'));
   $('summaryBack').hidden=!ui.unit;
-  $('networkAuto').hidden=ui.view!=='time'||ui.timeline||ui.workTable;
+  $('networkAuto').hidden=!['time','logic'].includes(ui.view)||ui.timeline||ui.workTable;
   $('flowMotion').hidden=!(ui.network||ui.summary)||ui.timeline||ui.workTable;
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
   $('stage').classList.toggle('motion-paused',!ui.motion);
@@ -421,7 +421,7 @@ $('cpm').onclick=()=>run(()=>display(ui.graph,{critical:!ui.critical,timeline:fa
 $('timelineView').onclick=()=>run(()=>display(ui.graph,{timeline:!ui.timeline,workTable:false,fitView:true}));
 $('fit').onclick=()=>fit();
 $('actualSize').onclick=()=>{ui.zoom=1;frameZoom();};
-$('networkAuto').onclick=()=>run(()=>display(ui.graph,{view:'time',fitView:true,timeline:false,workTable:false}));
+$('networkAuto').onclick=()=>run(()=>display(ui.graph,{view:ui.view==='logic'?'logic':'time',fitView:true,timeline:false,workTable:false}));
 $('flowMotion').onclick=()=>{
   ui.motion=!ui.motion;$('stage').classList.toggle('motion-paused',!ui.motion);
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
@@ -431,7 +431,7 @@ let resizeTimer;
 new ResizeObserver(()=>{
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(()=>{
-    if(ui.busy||ui.view!=='time'||ui.timeline||ui.workTable||!ui.graph||!ui.viewport)return;
+    if(ui.busy||!['time','logic'].includes(ui.view)||ui.timeline||ui.workTable||!ui.graph||!ui.viewport)return;
     const canvas=$('canvas');
     if(Math.abs(canvas.clientWidth-ui.viewport.width)<60&&Math.abs(canvas.clientHeight-ui.viewport.height)<60)return;
     run(()=>display(ui.graph,{fitView:true}));

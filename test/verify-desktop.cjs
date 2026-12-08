@@ -105,6 +105,25 @@ async function run(){
     await page.locator('#fit').click();
     assert.equal(await page.locator('#stage [data-label-for]').count(),9);
     await page.screenshot({path:path.join(output,'15-工程校核结构图.png')});
+    await page.evaluate(async()=>{
+      const {graph}=await api.projectGenerate({version:1,name:'10台风机与升压站布局核对',units:[{type:'wind',count:10},{type:'substation',count:1}]});
+      await run(()=>display(graph,{fresh:true,view:'time',fitView:true}));
+    });
+    assert.equal(await page.locator('#stage [data-label-for]').count(),107);
+    assert.ok(await page.evaluate(()=>ui.zoom>=.78));
+    assert.ok(await page.evaluate(()=>{const v=document.querySelector('#stage svg').viewBox.baseVal;return v.width/v.height>1&&v.width/v.height<2.8;}));
+    await page.locator('#fit').click();
+    await page.screenshot({path:path.join(output,'23-多机组时标图均衡比例.png')});
+    await page.locator('#networkLogic').click();
+    await page.waitForFunction(()=>ui.view==='logic'&&!ui.busy);
+    assert.ok(await page.evaluate(()=>ui.zoom>=.78));
+    await page.locator('#fit').click();
+    await page.screenshot({path:path.join(output,'24-多机组结构图均衡比例.png')});
+    await page.locator('#networkAuto').click();
+    await page.waitForFunction(()=>!ui.busy);
+    assert.equal(await page.evaluate(()=>ui.view),'logic');
+    assert.ok(await page.evaluate(()=>ui.zoom>=.78));
+    await page.screenshot({path:path.join(output,'25-结构图可读模式.png')});
     await page.locator('#projectOpen').click();
     await page.locator('#projectExcel').click();
     await page.locator('#excelDialog').waitFor();
