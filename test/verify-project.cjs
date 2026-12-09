@@ -58,7 +58,7 @@ async function run(){
     const excel=require('../src/excel.cjs'),excelBook=await excel.readExcel(excelBytes,'EPC.xlsx'),restored=excel.analyzeExcel(excelBook.sheets[0]);assert.deepEqual(restored.issues,[]);assert.equal(require('../src/engine.cjs').cpm(restored.graph).duration,40);
     await page.evaluate(()=>changeDirty(false));await close();
     const token=randomUUID(),handoff=path.join(root,'更新/启动确认-'+token+'.json');await fs.writeFile(handoff,JSON.stringify({kind:'request',version:installed.boot.appVersion,token,document:saved}));
-    launch(path.join(root,'GridDraft.exe'),['--restore-document='+saved,'--handoff-file='+handoff,'--handoff-token='+token]);page=await connect();
+    launch(path.join(root,'GridDraft.exe'),['--restore-document='+saved,'--handoff-file='+handoff.toUpperCase(),'--handoff-token='+token]);page=await connect();
     await page.waitForFunction(()=>ui.file!==null);
     await page.waitForFunction(()=>ui.startup?.ready||ui.startup?.error,null,{timeout:20000});
     assert.equal(await page.evaluate(()=>ui.startup.error),null);
