@@ -23,3 +23,13 @@ test('invalid dates and missing procedure durations cannot be exported as a comp
   const sheet=book.worksheets[0];assert.equal(draft.days,null);assert.equal(sheet.getCell('D4').value,null);assert.equal(sheet.getCell('D5').value,.5);
   for(let r=3;r<=5;r++){assert.equal(sheet.getCell('F'+r).value,null);assert.equal(sheet.getCell('G'+r).value,null);}
 });
+
+test('completion milestones use the preceding finish boundary while the next task starts on the next workday',async()=>{
+ const graph={version:1,title:'周末完成边界',nodes:[{id:'A',label:'首项',duration:1},{id:'M',label:'阶段完成',kind:'milestone',duration:0},{id:'B',label:'后续工作',duration:1},{id:'F',label:'项目完成',kind:'milestone',duration:0}],edges:[{id:'AM',from:'A',to:'M'},{id:'MB',from:'M',to:'B'},{id:'BF',from:'B',to:'F'}]};
+ const options={title:graph.title,startDate:'2027-04-02',calendar:'weekdays'},rows=x.scheduleRows(graph,x.exportOptions(options)).rows,result=await x.createScheduleWorkbook(graph,options),book=new Excel.Workbook();await book.xlsx.load(result.bytes);const sheet=book.worksheets[0],row=id=>rows.findIndex(r=>r.id===id)+3;
+ assert.equal(sheet.getCell('F'+row('M')).value.toISOString(),'2027-04-02T00:00:00.000Z');
+ assert.equal(+sheet.getCell('G'+row('A')).value,+sheet.getCell('G'+row('M')).value);
+ assert.equal(sheet.getCell('F'+row('B')).value.toISOString(),'2027-04-05T00:00:00.000Z');
+ assert.equal(+sheet.getCell('G3').value,+sheet.getCell('G'+row('F')).value);
+ assert.equal(+sheet.getCell('F'+row('F')).value,+sheet.getCell('G'+row('F')).value);
+});

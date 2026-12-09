@@ -48,7 +48,10 @@ async function createScheduleWorkbook(input,rawOptions){
  sheet.getRow(2).values=columns;sheet.getRow(2).height=24;
  const meta=book.addWorksheet('_GridDraft映射',{state:'hidden'});meta.getCell('A1').value='griddraft-schedule-v1';meta.getCell('B1').value=sheet.id;meta.getRow(2).values=['序号','原工作编号','行类型','父序号','工期来源键','工期来源','工期状态','单位工程编号','工程类别'];
  for(const row of rows){
-  const out=sheet.addRow([row.sequence,row.critical?'*':null,row.label,row.duration,row.before||null,at(row.start),at(row.end,true,row.duration)]);
+  // A zero-duration event after work uses the finishing side of a workday
+  // boundary; the next task uses its starting side (after any nonworking days).
+  const completionEvent=row.duration===0&&row.start>0&&row.node&&graph.edges.some(e=>e.to===row.id);
+  const out=sheet.addRow([row.sequence,row.critical?'*':null,row.label,row.duration,row.before||null,at(row.start,completionEvent,completionEvent?1:0),at(row.end,true,completionEvent?1:row.duration)]);
   out.height=Math.max(22,Math.ceil([...row.label].reduce((n,c)=>n+(c.charCodeAt(0)>255?2:1),0)/44)*16+5);
   const depth=options.includeSummary?(row.node?.unit?2:row.parent?1:0):0;
   for(let c=1;c<=7;c++){const cell=out.getCell(c);cell.font={name:'宋体',size:11,bold:row.kind==='summary',...(c===2&&row.critical?{color:{argb:'FFC8102E'}}:{})};cell.alignment={horizontal:c===3?'left':'center',vertical:'middle',wrapText:true,...(c===3?{indent:depth}:{})};cell.border={top:{style:'thin',color:{argb:'FFBAC5CE'}},bottom:{style:'thin',color:{argb:'FFBAC5CE'}},left:{style:'thin',color:{argb:'FFBAC5CE'}},right:{style:'thin',color:{argb:'FFBAC5CE'}}};if(row.kind==='summary')cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F4F6'}};}
