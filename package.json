@@ -107,7 +107,7 @@
     },
     "portable": {
       "artifactName": "GridDraft-Desktop-${version}-x64.exe",
-      "unpackDirName": "griddraft-063"
+      "unpackDirName": true
     }
   }
 }
