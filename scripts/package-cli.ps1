@@ -12,7 +12,7 @@ $target = [IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 $stage = Join-Path $target ('cli-stage-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($file in @('bin','src','examples','schema','docs','LICENSE','README.md','THIRD_PARTY.md','package.json','package-lock.json')) {
+foreach ($file in @('bin','src','examples','schema','data','docs','LICENSE','README.md','THIRD_PARTY.md','package.json','package-lock.json')) {
   Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage -Recurse
 }
 npm ci --prefix $stage --omit=dev --ignore-scripts --no-audit --no-fund

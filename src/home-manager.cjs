@@ -21,7 +21,7 @@ function createHomeManager({userData,sourceRoot,version,executable,launcher,expl
   }
   async function adoptExisting(root){return use(root);}
   async function writeFile(kind,name,contents){
-    const root=await requireHome(),ext=kind==='svg'?'.svg':'.json',relative=(kind==='graph'?'项目/':'导出/')+h.projectFileName(name,ext);
+    const root=await requireHome(),ext=kind==='svg'?'.svg':kind==='xlsx'?'.xlsx':'.json',relative=(kind==='graph'?'项目/':'导出/')+h.projectFileName(name,ext);
     const file=await h.protectedPath(root,relative),old=await h.bytesOrNull(file);
     if(old)await h.atomic(await h.protectedPath(root,'配置/文件历史/'+Date.now()+'-'+randomUUID()+ext),old);
     await h.atomic(file,contents);return {path:file,relative};

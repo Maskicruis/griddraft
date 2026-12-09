@@ -200,8 +200,8 @@ function inspector(){
   if(kind==='node'){
     const kindInput=field(form,'kind','类型',selected.kind,'text',Object.entries(names));
     const duration=field(form,'duration','工期（天）',selected.duration,'number');
-    duration.min=0;duration.max=100000;
-    if(selected.estimated)form.append(el('p','当前工期为模板占位值，请按本项目条件估算。','aside-note'));
+    duration.min=0;duration.max=100000;duration.step='0.5';
+    if(selected.estimated)form.append(el('p',selected.duration===undefined?'原表工期未填写，补齐后才参与完整工期计算。':'当前工期为模板占位值，请按本项目条件估算。','aside-note'));
     if(selected.unit||selected.estimated!==undefined)field(form,'estimated','工期来源',String(selected.estimated??false),'text',
       [['false','已录入本项目工期'],['true','模板占位，待估算']]);
     kindInput.onchange=()=>{
@@ -217,7 +217,7 @@ function inspector(){
     field(form,'from','起点',selected.from,'text',choices);
     field(form,'to','终点',selected.to,'text',choices);
     const lag=field(form,'lag','完成到开始时滞（天）',selected.lag,'number');
-    lag.min=0;lag.max=100000;lag.required=true;
+    lag.min=0;lag.max=100000;lag.required=true;lag.step='0.5';
   }
   const actions=el('div',null,'actions');
   actions.append(el('button','应用修改','primary'),button('删除',()=>{

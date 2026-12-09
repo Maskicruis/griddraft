@@ -89,6 +89,8 @@ async function run(){
     await page.locator('#projectDialog').waitFor({timeout:15000});
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#projectClose').click();
+    const compatibilityTemplates=require('../src/project.cjs').compatibilityTemplates({foundation:'pile'});
+    await page.evaluate(value=>window.compatibilityTemplates=value,compatibilityTemplates);
     await page.evaluate(()=>{document.querySelector('#agentAutoApply').checked=false;localStorage.setItem('griddraft-auto-apply','off');});
     await page.locator('#reference').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('14 天'));
@@ -106,7 +108,8 @@ async function run(){
     assert.equal(await page.locator('#stage [data-label-for]').count(),9);
     await page.screenshot({path:path.join(output,'15-工程校核结构图.png')});
     await page.evaluate(async()=>{
-      const {graph}=await api.projectGenerate({version:1,name:'10台风机与升压站布局核对',units:[{type:'wind',count:10},{type:'substation',count:1}]});
+      const layoutTemplates=structuredClone(window.compatibilityTemplates);layoutTemplates.wind.steps=layoutTemplates.wind.steps.filter(s=>!['pile','pile_check'].includes(s.id));layoutTemplates.wind.steps.find(s=>s.id==='excavate').after=['survey'];
+      const {graph}=await api.projectGenerate({version:1,name:'10台风机与升压站布局核对',templates:layoutTemplates,units:[{type:'wind',count:10},{type:'substation',count:1}]});
       await run(()=>display(graph,{fresh:true,view:'time',fitView:true}));
     });
     assert.equal(await page.locator('#stage [data-label-for]').count(),107);
@@ -163,6 +166,11 @@ async function run(){
     await page.locator('#projectRead').click();
     await page.waitForFunction(()=>document.querySelector('#projectName').value==='项目生成验收');
     assert.equal(await page.locator('#projectUnits input[aria-label="风机 count"]').inputValue(),'2');
+    assert.equal(await page.locator('#templateSteps tr').count(),25);
+    assert.equal(await page.locator('#templateSteps input[aria-label="P01 duration"]').inputValue(),'');
+    assert.equal(await page.locator('#templateSteps input[aria-label="P05 duration"]').inputValue(),'0.5');
+    await page.screenshot({path:path.join(output,'26-全流程表默认工期.png')});
+    await page.evaluate(()=>{intake.templates=structuredClone(window.compatibilityTemplates);renderSteps();});
     await page.locator('#templatePreview').click();
     await page.locator('#draftDialog').waitFor();
     assert.equal(await page.locator('#draftCanvas [data-kind="activity"]').count(),12);
@@ -292,6 +300,11 @@ async function run(){
     await page.locator('#stage [data-event]').first().locator('text').first().click({timeout:5000});
     assert.match(await page.locator('#properties').textContent(),/事件 1.*最早发生 D0/);
     await page.screenshot({path:path.join(output,'01-双代号时标.png')});
+    const exported=await page.evaluate(async()=>{const root=await api.homeStatus();if(!root.ready)return null;return api.homeExport(ui.graph,{kind:'xlsx',title:'中车扶余二号EPC项目进度计划0825',filename:'中车扶余二号EPC项目进度计划0825.xlsx',startDate:'2027-04-01',calendar:'continuous'});});
+    if(exported){const read=require('../src/excel.cjs'),book=await read.readExcel(await fs.readFile(exported.path),'EPC.xlsx');assert.equal(read.analyzeExcel(book.sheets[0]).issues.length,0);}
+    await page.locator('#xlsxExport').click();await page.locator('#xlsxDialog').waitFor();await page.locator('#xlsxStart').fill('2027-04-01');
+    await page.locator('#xlsxPlanTitle').fill('中车扶余二号EPC项目进度计划0825');await page.locator('#xlsxFilename').fill('中车扶余二号EPC项目进度计划0825.xlsx');
+    await page.screenshot({path:path.join(output,'27-Excel进度计划导出.png')});await page.locator('#xlsxClose').click();
     await page.locator('#networkLogic').click();
     await page.waitForFunction(()=>document.querySelector('#stage svg > title').textContent.endsWith('双代号网络图'));
     await page.screenshot({path:path.join(output,'02-双代号结构.png')});

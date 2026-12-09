@@ -4,11 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
 <title>GridDraft 网络图工作台</title>
-<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="installation.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script>
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="installation.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script><script src="excel-export.js" defer></script>
 </head>
 <body>
 <header class="masthead">
-  <div class="brand"><img src="griddraft.png" width="36" height="36" alt=""><div><strong>GridDraft</strong><small>网络图工作台</small></div></div>
+  <div class="brand"><img src="griddraft.svg" width="36" height="36" alt="中车风电网络图标"><div><strong>GridDraft</strong><small>网络图工作台</small></div></div>
   <div class="project-label"><strong id="title">网络图</strong><small id="dirty"></small></div>
   <div class="actions"><button id="new">新建</button><button id="open">打开 JSON</button><button id="save">保存</button><button id="saveAs">另存</button><button id="export" class="primary">导出 SVG</button><button id="planningOpen">工作面比选</button><button id="agentOpen">计划智能体</button><button id="settingsOpen">设置</button></div>
 </header>
@@ -46,10 +46,15 @@
     <div id="canvas" tabindex="0" aria-label="可编辑的网络图"><div id="stage"></div></div>
     <div id="timeline" aria-label="计划时间轴" hidden></div>
     <div id="workTable" aria-label="双代号工作表" hidden></div>
-    <footer class="canvas-foot"><span id="status" role="status"></span><span id="zoom"></span></footer>
+    <footer class="canvas-foot"><span id="status" role="status"></span><button id="xlsxExport" title="按EPC进度计划格式导出Excel">导出 Excel</button><span id="zoom"></span></footer>
   </section>
   <aside class="properties"><header><h2>属性</h2></header><div id="properties"></div></aside>
 </main>
+<dialog id="xlsxDialog" class="xlsx-dialog" aria-labelledby="xlsxTitle"><form id="xlsxForm">
+  <header class="service-head"><h2 id="xlsxTitle">导出 Excel 进度计划</h2><button id="xlsxClose" type="button">关闭</button></header>
+  <div class="xlsx-fields"><label>计划名称<input id="xlsxPlanTitle" maxlength="120" required></label><label>文件名<input id="xlsxFilename" maxlength="100" required placeholder="中车扶余二号EPC项目进度计划0825.xlsx"></label><label>导出方式<select id="xlsxMode"><option value="plan">进度计划（计算工期及日期）</option><option value="checklist">工序清单（未填工期保留空白，日期留空）</option></select></label><label>开工日期<input id="xlsxStart" type="date" required></label><label>工作日历<select id="xlsxCalendar"><option value="continuous">连续工日（每周7天）</option><option value="weekdays">周一至周五（不含节假日表）</option></select></label><label class="inline-check"><input id="xlsxSummary" type="checkbox" checked>包含项目和单位工程汇总</label>
+  <p class="aside-note">主表采用序号、标记、工作名称、工期、前置工作、计划开始、计划完成七列。完整进度计划需补齐工期；未完成时可先导出工序清单。</p><p id="xlsxStatus" role="status"></p><div class="actions"><span class="spacer"></span><button id="xlsxSubmit" class="primary">导出 .xlsx</button></div></div>
+</form></dialog>
 <dialog id="auditDialog" class="audit-dialog" aria-labelledby="auditTitle">
   <header class="service-head"><h2 id="auditTitle">绘图规则检查（已实现项）</h2><button id="auditClose">关闭</button></header>
   <div id="auditResult" class="audit-body"></div>
@@ -114,7 +119,7 @@
   <label>编号<input name="id" maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9_.\-]*" required></label>
   <label>名称<input name="label" maxlength="96" required></label>
   <label>类型<select name="kind"><option value="task">工序</option><option value="decision">判断</option><option value="milestone">里程碑</option></select></label>
-  <label>工期（天，可留空）<input name="duration" type="number" min="0" max="100000"></label>
+  <label>工期（天，可留空）<input name="duration" type="number" min="0" max="100000" step="0.5"></label>
   <p class="form-error" role="alert"></p>
   <div class="actions"><button id="cancelAdd" type="button">取消</button><button class="primary">添加节点</button></div>
 </form></dialog>
@@ -199,8 +204,8 @@
     <section class="project-template">
       <h3>可复用的模块工序模板</h3>
       <select id="projectType" aria-label="选择工程模块"><option value="wind">风机工程</option><option value="substation">升压站工程</option><option value="collector">集电线路</option><option value="road">场内道路</option></select>
-      <p id="substationTemplateNote" class="aside-note" hidden>升压站正式默认基准为00126.xlsx。当前七步骨架仅供兼容演示，未替代该表；请通过“导入 Excel 计划”读取完整工序，编号关系校验后生成。</p>
-      <p class="aside-note">修改名称、工期和紧前工序后可保存为项目模板，再用于其他项目。默认1天为占位工期；录入的工期作为本项目估算值。</p>
+      <p id="substationTemplateNote" class="aside-note" hidden>当前默认工序与工期采用全流程分解表。00126.xlsx保留为升压站详细计划参考，粒度不同的条目分别保留；原表未给出的工期和关系仍需确认。</p>
+      <p class="aside-note">默认工序与工期依据全流程表，空白保留待填写。修改后可保存为项目模板；紧前关系为规划假设，须按项目核对。</p>
       <div class="template-table"><table><thead><tr><th>工序代码</th><th>工序名称</th><th>天</th><th>紧前代码</th></tr></thead><tbody id="templateSteps"></tbody></table></div>
       <div class="actions"><button id="templatePreview">预览本模块网络</button><button id="projectSave">保存信息与模板</button></div>
       <p class="aside-note">初稿按单位工程并行、道路共同前置、全场受电汇合生成。机位分组、分段移交和分批并网关系可在生成后通过界面或智能体细化。</p>

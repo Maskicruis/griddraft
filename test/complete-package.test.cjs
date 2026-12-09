@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),JSZip=requi
 async function fixture(cliVersion='1.0.0'){
  const entries=new Map([['GridDraft.exe',Buffer.from('launcher')],['程序/GridDraft-Desktop-1.0.0-x64.exe',Buffer.from('desktop')],['工期默认值.txt',Buffer.from('[wind.blinding]\n工期=待填写\n')]]);
  const manifest={version:1,kind:'griddraft-project-bundle',appVersion:'1.0.0',files:[...entries].map(([path,bytes])=>({path,sha256:home.sha(bytes),size:bytes.length,policy:path.startsWith('程序/')?'program':'preserve'}))};
- const cli=new JSZip();for(const p of ['griddraft.cmd','node.exe','bin/griddraft.cjs','LICENSE.node.txt','node_modules/elkjs/package.json','node_modules/exceljs/package.json','node_modules/@deepseek-ai/dsh-agent/package.json'])cli.file(p,'runtime');cli.file('package.json',JSON.stringify({version:cliVersion}));
+ const cli=new JSZip();for(const p of ['griddraft.cmd','node.exe','bin/griddraft.cjs','LICENSE.node.txt','data/workflow-defaults.json','node_modules/elkjs/package.json','node_modules/exceljs/package.json','node_modules/@deepseek-ai/dsh-agent/package.json'])cli.file(p,'runtime');cli.file('package.json',JSON.stringify({version:cliVersion}));
  return [await home.archiveProject({manifest,entries}),await cli.generateAsync({type:'nodebuffer'})];
 }
 test('one archive contains the desktop, directly usable CLI runtime and private TXT only when explicitly supplied',async()=>{

@@ -17,6 +17,7 @@ const text = (x, max) => typeof x === 'string' && x.length <= max && x.isWellFor
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(x);
 const coordinate = x => Number.isFinite(x) && Math.abs(x) <= 1e6;
 const integer = x => Number.isInteger(x) && x >= 0 && x <= 100000;
+const {validDays}=require('./time-values.cjs');
 const point = p => object(p) && coordinate(p.x) && coordinate(p.y);
 
 function normalize(input) {
@@ -30,7 +31,7 @@ function normalize(input) {
     requireValue(object(n) && idOf(n.id), at+' 编号无效。');
     requireValue(text(n.label,96) && n.label.trim(), at+' 名称须为 1 至 96 字。');
     requireValue(kinds.has(n.kind ?? 'task'),at+' 类型无效。');
-    if (n.duration !== undefined) requireValue(integer(n.duration) && (n.kind!=='milestone' || n.duration===0),at+' 工期无效，里程碑工期须为 0。');
+    if (n.duration !== undefined) requireValue(validDays(n.duration) && (n.kind!=='milestone' || n.duration===0),at+' 工期无效，支持0.5天；里程碑工期须为 0。');
     if (n.position !== undefined) requireValue(point(n.position),at+' 坐标无效。');
     if(n.unit!==undefined)requireValue(idOf(n.unit)&&['wind','substation','collector','road'].includes(n.unitType),at+' 单位工程信息无效。');
     if(n.estimated!==undefined)requireValue(typeof n.estimated==='boolean',at+' 工期来源无效。');
@@ -47,7 +48,7 @@ function normalize(input) {
     requireValue(object(e)&&idOf(e.id),at+' 编号无效。');
     requireValue(ids.has(e.from)&&ids.has(e.to),at+' 的起点或终点不存在。');
     requireValue(text(e.label ?? '',80),at+' 说明过长。');
-    requireValue(integer(e.lag ?? 0),at+' 时滞须为非负整数。');
+    requireValue(validDays(e.lag ?? 0),at+' 时滞须为非负整数或0.5天的倍数。');
     if (e.points !== undefined) {
       requireValue(Array.isArray(e.points)&&e.points.length>=2&&e.points.length<=256&&e.points.every(point),at+' 折线路径无效。');
       requireValue(nodeById.get(e.from).position&&nodeById.get(e.to).position,at+' 路径需要有效节点位置。');
@@ -65,7 +66,7 @@ function normalize(input) {
 function cpm(input) {
   const graph=normalize(input), byId=new Map(), ready=[];
   for(const n of graph.nodes) {
-    if(n.duration===undefined&&n.kind!=='milestone') throw new GraphError('MISSING_DURATION',n.id+' 缺少 duration。');
+    if(n.duration===undefined&&n.kind!=='milestone') throw new GraphError('MISSING_DURATION',n.label+'（'+n.id+'）工期待填写，补齐后才能计算完整计划。');
     byId.set(n.id,{id:n.id,duration:n.duration ?? 0,pending:0,next:[],es:0});
   }
   for(const e of graph.edges) {

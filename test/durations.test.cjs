@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const d=require('../src/durations.cjs'),p=require('../src/project.cjs'),e=require('../src/engine.cjs');
 test('text defaults fill templates while preserving source values and manual per-unit overrides',()=>{
   const catalog=d.parseDurations('[wind.blinding]\n名称=垫层\n工期=3\n来源=测试输入\n');
-  const templates=d.applyTemplateDefaults(p.templates(),catalog);
+  const templates=d.applyTemplateDefaults(p.compatibilityTemplates(),catalog);
   const graph=p.generateProject({version:1,name:'默认值',units:[{type:'wind',count:2}],templates}).graph;
   assert.equal(graph.nodes.find(n=>n.id==='WT01.blinding').duration,3);
   assert.equal(graph.nodes.find(n=>n.id==='WT01.blinding').durationBasis.days,3);

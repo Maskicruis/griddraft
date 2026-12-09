@@ -1,6 +1,6 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
-const routes=['demo','reference','draw','edit','open','save','svg','networkData','dirty','modelSettings','modelSave','modelTest',
+const routes=['demo','reference','draw','edit','open','save','svg','xlsx','xlsxSettings','networkData','dirty','modelSettings','modelSave','modelTest',
   'agentRun','agentStop','agentReset','agentApply','agentPreview','updateCheck','updateDownload','updateReveal','releasePage',
   'projectTemplates','projectParse','projectGenerate','projectImport','projectSave','excelRead','excelAnalyze','excelLast','excelSave',
   'durationInfo','durationImport','durationApply','durationOpen','durationReveal','planningDemo','planningRun','planningExport',

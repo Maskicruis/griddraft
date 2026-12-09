@@ -39,7 +39,7 @@ test('CSV, pasted Excel TSV and project JSON share the same reusable project con
 });
 
 test('independent unit modules assemble into a valid AOA network with explicit energization gates',()=>{
-  const brief={version:1,name:'模块组合验证',foundation:'pile',lineMethod:'overhead',
+  const brief={version:1,name:'旧模块组合兼容性验证',foundation:'pile',lineMethod:'overhead',templates:require('../src/project.cjs').compatibilityTemplates({foundation:'pile',lineMethod:'overhead'}),
     units:[{type:'wind',count:27},{type:'substation',count:1},{type:'collector',count:3},{type:'road',count:2}]};
   const {graph,units,assumptions}=generateProject(brief);
   assert.equal(units.length,33);
@@ -59,7 +59,7 @@ test('independent unit modules assemble into a valid AOA network with explicit e
 });
 
 test('module customization validates dependencies and manual duration edits preserve project provenance',()=>{
-  const catalog=templates();
+  const catalog=require('../src/project.cjs').compatibilityTemplates();
   catalog.wind.steps.find(step=>step.id==='cure').duration=14;
   catalog.wind.steps.find(step=>step.id==='cure').estimated=false;
   const brief={version:1,name:'修改模板',units:[{type:'wind',count:2}],templates:catalog};
@@ -82,7 +82,7 @@ test('CLI generates graph and SVG directly from a text description over stdin',(
   assert.equal(graph.status,0,graph.stderr);
   assert.equal(JSON.parse(graph.stdout).project.units[0].count,2);
   const svg=spawnSync(process.execPath,['bin/griddraft.cjs','project','-','--format','svg'],options);
-  assert.equal(svg.status,0,svg.stderr);
-  assert.match(svg.stdout,/双代号网络图/);
-  assert.match(svg.stdout,/工期待估算/);
+  assert.equal(svg.status,1);
+  assert.equal(JSON.parse(svg.stderr).error.code,'MISSING_DURATION');
+  assert.match(svg.stderr,/工期待填写/);
 });

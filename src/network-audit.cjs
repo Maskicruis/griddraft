@@ -31,7 +31,7 @@ function auditNetwork(input,network=buildNetwork(input)){
   check('endpoints','单一起点、终点；全部事件均位于起终点之间',forward&&network.events.filter(e=>!network.arrows.some(a=>a.to===e.id)).length===1&&network.events.filter(e=>!network.arrows.some(a=>a.from===e.id)).length===1&&network.events.every(e=>forward(network.start,e.id)&&forward(e.id,network.finish)));
   check('unique-pairs','每项工作具有唯一的 i–j 代号',new Set(network.arrows.map(a=>a.from+'-'+a.to)).size===network.arrows.length);
   check('activity-coverage','源工作全部保留，名称及工期一致',work.length===sourceWork.length&&new Set(work.map(a=>a.activityId)).size===sourceWork.length&&sourceWork.every(n=>work.some(a=>a.activityId===n.id&&a.duration===n.duration&&a.label===n.label)));
-  check('dummy-duration','虚工作持续时间为零；显式等待单独标识',network.arrows.every(a=>['activity','dummy','lag'].includes(a.kind)&&Number.isInteger(a.duration)&&a.duration>=0&&(a.kind!=='dummy'||a.duration===0)&&(a.kind!=='lag'||a.duration>0)));
+  check('dummy-duration','虚工作持续时间为零；显式等待单独标识',network.arrows.every(a=>['activity','dummy','lag'].includes(a.kind)&&require('./time-values.cjs').validDays(a.duration)&&(a.kind!=='dummy'||a.duration===0)&&(a.kind!=='lag'||a.duration>0)));
   check('time-parameters','ES、EF、TF、FF 与事件时间一致',network.arrows.every(a=>{
     const from=events.get(a.from),to=events.get(a.to);
     return from&&to&&a.earlyStart===from.early&&a.earlyFinish===from.early+a.duration&&a.totalFloat===to.late-a.earlyFinish&&a.freeFloat===to.early-a.earlyFinish&&a.gapAtHead===a.freeFloat&&a.freeFloat>=0&&a.totalFloat>=a.freeFloat&&a.critical===(a.totalFloat===0);
@@ -51,7 +51,7 @@ function auditNetwork(input,network=buildNetwork(input)){
     notes:[
       '这是已实现绘图规则的程序检查，不等同于整部标准符合性鉴定。',
       '关键工作按计算工期作为完成约束判定（TF=0）；未设置独立的要求工期。',
-      '仅支持 FS 和非负整数逻辑日时滞；日历、资源约束、SS/FF/SF 尚未参与计算。',
+      '仅支持 FS 和非负0.5逻辑日倍数的时滞；日历、资源约束、SS/FF/SF 尚未参与计算。',
       ...(graph.nodes.some(n=>n.estimated)?['包含模板占位工期，需补充本项目工期。']:[])
     ]};
 }

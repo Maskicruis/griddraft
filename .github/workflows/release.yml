@@ -87,6 +87,11 @@ jobs:
           Copy-Item -LiteralPath 'examples/excel-plan.xlsx' -Destination 'dist/GridDraft-Excel-Plan-Example.xlsx'
           & $cli project (Join-Path $cliDirectory 'examples/project-brief.json') --out 'dist/GridDraft-Project-Network-Example.json'
           if ($LASTEXITCODE -ne 0) { throw 'CLI failed to generate project network.' }
+          $partial = Get-Content -LiteralPath 'dist/GridDraft-Project-Network-Example.json' -Raw | ConvertFrom-Json
+          if (($partial.nodes | Where-Object { $_.id -eq 'WT01.P05' }).duration -ne 0.5 -or ($partial.nodes | Where-Object { $_.id -eq 'WT01.P01' }).PSObject.Properties['duration']) { throw 'Standard defaults must retain 0.5 day and unknown durations.' }
+          Copy-Item -LiteralPath (Join-Path $cliDirectory 'examples/workfaces-demo.json') -Destination 'dist/GridDraft-Project-Network-Example.json' -Force
+          & $cli export-xlsx (Join-Path $cliDirectory 'examples/fuyu-demo.json') --start 2027-04-01 --title 'EPC进度计划导出格式演示' --out 'dist/GridDraft-EPC-Schedule-Example.xlsx'
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI Excel schedule export failed.' }
           & $cli summary 'dist/GridDraft-Project-Network-Example.json' --out 'dist/GridDraft-Module-Summary-Example.svg'
           if ($LASTEXITCODE -ne 0) { throw 'CLI failed to export module summary.' }
           $summary = & $cli summary 'dist/GridDraft-Project-Network-Example.json' --format json
@@ -99,7 +104,7 @@ jobs:
           node test/verify-project.cjs $desktop (Join-Path $env:RUNNER_TEMP 'griddraft-project-proof')
           if ($LASTEXITCODE -ne 0) { throw 'Complete project deployment or conversational workflow failed.' }
           Copy-Item -LiteralPath README.md -Destination 'dist/QUICKSTART.md'
-          $assets = @($desktop, $bundle, $complete, "dist/GridDraft-Project-$version-windows-x64.zip", 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
+          $assets = @($desktop, $bundle, $complete, "dist/GridDraft-Project-$version-windows-x64.zip", 'dist/GridDraft-EPC-Schedule-Example.xlsx', 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
           $checksums = foreach ($asset in $assets) {
             $hash = Get-FileHash -LiteralPath $asset -Algorithm SHA256
             "$($hash.Hash.ToLowerInvariant())  $(Split-Path $asset -Leaf)"
@@ -116,6 +121,7 @@ jobs:
             dist/GridDraft-All-in-One-*-windows-x64.zip
             dist/GridDraft-Time-Scaled-Example.svg
             dist/GridDraft-Excel-Plan-Example.xlsx
+            dist/GridDraft-EPC-Schedule-Example.xlsx
             dist/GridDraft-Module-Summary-Example.svg
             dist/GridDraft-Project-Network-Example.json
             dist/GridDraft-Engineering-*

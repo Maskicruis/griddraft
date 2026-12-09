@@ -13,7 +13,7 @@ function words(value,limit,fallback=''){
 function chain(rows){
   return rows.map(([id,label],index)=>({id,label,duration:1,estimated:true,after:index?[rows[index-1][0]]:[]}));
 }
-function templates({foundation='unknown',lineMethod='unknown'}={}){
+function compatibilityTemplates({foundation='unknown',lineMethod='unknown'}={}){
   const wind=[['survey','测量放样与场地准备']];
   if(foundation==='pile')wind.push(['pile','桩基施工'],['pile_check','桩基检测与验收']);
   wind.push(['excavate','基坑开挖与验槽'],['blinding','垫层施工'],['reinforce','钢筋与锚栓安装'],['pour','混凝土浇筑'],
@@ -34,6 +34,7 @@ function templates({foundation='unknown',lineMethod='unknown'}={}){
       steps:chain([['survey','放样与道路施工准备'],['earth','路基与排水施工'],['surface','路面与吊装通行条件完善'],['handover','通行条件确认']])}
   };
 }
+function templates(options={}){return options.preset==='compatibility'?compatibilityTemplates(options):require('./workflow-defaults.cjs').templates();}
 
 function normalizeTemplate(input,type){
   check(plain(input)&&Array.isArray(input.steps)&&input.steps.length>0&&input.steps.length<=40,'模块模板需要 1 至 40 道工序。');
@@ -41,9 +42,10 @@ function normalizeTemplate(input,type){
   check(ids.size===input.steps.length&&[...ids].every(validId),'模板工序编号无效或重复。');
   const steps=input.steps.map(step=>{
     check(words(step.label,80),'模板工序名称不能为空。');
-    check(Number.isInteger(step.duration)&&step.duration>=0&&step.duration<=100000,'模板工期须为非负整数天。');
+    check(step.duration===null||step.duration===undefined||require('./time-values.cjs').validDays(step.duration),'模板工期须为非负整数或0.5天的倍数，可留空待填写。');
+    check(step.kind===undefined||['task','milestone'].includes(step.kind),'模板工序类型无效。');
     check(Array.isArray(step.after)&&new Set(step.after).size===step.after.length&&step.after.every(id=>ids.has(id)&&id!==step.id),'模板紧前工序无效。');
-    return {id:step.id,label:step.label.trim(),duration:step.duration,estimated:step.estimated!==false,after:step.after.slice(),
+    return {id:step.id,label:step.label.trim(),duration:step.duration??null,estimated:step.duration==null?true:step.estimated!==false,after:step.after.slice(),...(step.kind?{kind:step.kind}:{}),
       ...(step.durationBasis?{durationBasis:require('./durations.cjs').normalizeBasis(step.durationBasis)}:{})};
   });
   for(const key of ['entry','ready','finish'])check(ids.has(input[key]),'模板缺少 '+key+' 端点。');
@@ -101,7 +103,7 @@ function generateProject(input){
     const id=group.prefix+String(i).padStart(2,'0'),template=project.templates[group.type];
     instances.push({id,type:group.type,entry:id+'.'+template.entry,ready:id+'.'+template.ready,finish:id+'.'+template.finish});
     for(const step of template.steps){
-      nodes.push({id:id+'.'+step.id,label:id+' '+step.label,kind:'task',duration:step.duration,
+      nodes.push({id:id+'.'+step.id,label:id+' '+step.label,kind:step.kind??'task',...(step.duration==null?{}:{duration:step.duration}),
         unit:id,unitType:group.type,estimated:step.estimated,...(step.durationBasis?{durationBasis:step.durationBasis}:{})});
       for(const before of step.after)link(id+'.'+before,id+'.'+step.id);
     }
@@ -116,15 +118,17 @@ function generateProject(input){
     link(unit.finish,'PROJECT.FINISH');
   }
   link('PROJECT.ENERGIZE','PROJECT.FINISH');
-  const assumptions=['模板工期为规划占位值，须按工程量、资源、养护及验收条件重新估算。',
+  const standard=Object.values(project.templates).some(t=>t.steps.some(s=>s.durationBasis?.source?.includes(require('./workflow-defaults.cjs').source.file)));
+  const assumptions=[standard?'默认工序与工期依据全流程分解表；“/”及空白保留待填写，补齐前不计算完整工期。':'使用自定义/兼容模板，工期含规划占位或用户值，应按项目核对。',
+    '工序表未提供完整前置逻辑，模板按清单顺序生成可编辑的规划假设，不能解释为已批准网络；新建/改建道路等不适用步骤须按实际调整。',
     '各单位工程先按并行安排；道路作为共同通行前置，受电节点汇合全场条件。分区移交和分批并网关系需按设计调整。',
     '线路长度只保存为项目信息，当前未据此推算工程量或工期。'];
-  if(project.foundation==='unknown')assumptions.push('基础型式未确认，当前采用浅基础工序骨架。');
-  if(project.lineMethod==='unknown')assumptions.push('线路型式未确认，当前采用电缆集电线路骨架。');
+  if(project.foundation!=='pile')assumptions.push('默认表包含钻孔灌注桩及钢混塔筒施工；基础与塔筒型式需按本项目确认。');
+  if(project.lineMethod!=='cable')assumptions.push('默认表采用非开挖拉管及电缆工序；架空或其他敷设型式需调整模板。');
   if(project.units.some(unit=>unit.aggregate))assumptions.push('部分工程按总体模块展开，模块数代表规划分组。');
   const engine=require('./engine.cjs');
   const graph=engine.normalize({version:1,title:project.name+' · 模板网络初稿',direction:'RIGHT',project,nodes,edges});
-  engine.cpm(graph);
+  if(graph.nodes.every(n=>n.kind==='milestone'||n.duration!==undefined))engine.cpm(graph);
   return {graph,units:instances,assumptions,estimated:nodes.filter(node=>node.estimated).length};
 }
 
@@ -261,4 +265,4 @@ function parseProject(raw,format='auto'){
     lineMethod:/架空/.test(raw)?'overhead':/电缆/.test(raw)?'cable':'unknown'};
 }
 
-module.exports={types,templates,normalizeTemplate,normalizeProject,parseProject,generateProject,unitGraph};
+module.exports={types,templates,compatibilityTemplates,normalizeTemplate,normalizeProject,parseProject,generateProject,unitGraph};

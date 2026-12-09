@@ -42,3 +42,8 @@ test('fresh project seeding retains the existing private duration text',async t=
   const root=await temporary(t);await h.installDistribution(root,fixture(),{seedText:'[wind.blinding]\n工期=12\n'});
   assert.match(await fs.readFile(path.join(root,'工期默认值.txt'),'utf8'),/12/);
 });
+test('an official managed launcher can receive a new icon while user duration files are preserved',async t=>{
+  const root=await temporary(t);await h.installDistribution(root,fixture());const next=fixture('1.1.0'),bytes=Buffer.from('new-branded-launcher');
+  next.entries.set('GridDraft.exe',bytes);Object.assign(next.manifest.files.find(f=>f.path==='GridDraft.exe'),{policy:'managed',sha256:h.sha(bytes),size:bytes.length});
+  await h.installDistribution(root,next);assert.equal(await fs.readFile(path.join(root,'GridDraft.exe'),'utf8'),'new-branded-launcher');assert.match(await fs.readFile(path.join(root,'工期默认值.txt'),'utf8'),/工期=3/);
+});

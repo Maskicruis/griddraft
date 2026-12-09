@@ -11,7 +11,7 @@ function fail(message){throw Object.assign(Error(message),{code:'EXCEL_IMPORT'})
 function mappingFor(headers){return Object.fromEntries(Object.entries(columns).map(([key,names])=>[key,headers.findIndex(value=>names.includes(header(value)))]));}
 function scalar(value){
   if(value==null)return null;
-  if(value instanceof Date)return value.toISOString().slice(0,10);
+  if(value instanceof Date)return value.toISOString().slice(11,23)==='00:00:00.000'?value.toISOString().slice(0,10):value.toISOString();
   if(typeof value==='object'){
     if('formula' in value||'sharedFormula' in value)return value.result===undefined?'#FORMULA_NO_CACHE':scalar(value.result);
     if(value.richText)return value.richText.map(part=>part.text).join('');
@@ -58,7 +58,10 @@ async function readExcel(bytes,name='plan.xlsx'){
   }
   catch(error){if(error.code==='EXCEL_IMPORT')throw error;fail('无法读取 Excel，请确认文件未加密且为有效的 .xlsx 文件。');}
   if(book.worksheets.length>12)fail('最多支持12个工作表，请拆分工作簿。');
-  const sheets=book.worksheets.map(sheet=>{
+  const exported=book.creator==='GridDraft'&&book.getWorksheet('_GridDraft映射')?.getCell('A1').value==='griddraft-schedule-v1';
+  const exportMap=new Map();if(exported)book.getWorksheet('_GridDraft映射').eachRow((r,i)=>{if(i<=2)return;const seq=String(r.getCell(1).value),id=String(r.getCell(2).value??'');if(exportMap.has(seq)||!idPattern.test(id))fail('导出工作编号映射无效或重复。');exportMap.set(seq,{id,role:r.getCell(3).value,parent:r.getCell(4).value,unit:r.getCell(8).value,unitType:r.getCell(9).value});});
+  const exportedSheetId=exported?(Number(book.getWorksheet('_GridDraft映射').getCell('B1').value)||book.worksheets.find(s=>s.name!=='_GridDraft映射').id):null;
+  const sheets=book.worksheets.filter(s=>!exported||s.id===exportedSheetId).map(sheet=>{
     if(sheet.rowCount>5000||sheet.columnCount>40)fail('工作表范围超过5000行或40列，请清理多余空白格式后导入。');
     const all=[];
     sheet.eachRow((row,rowNumber)=>all.push({row:rowNumber,cells:Array.from({length:sheet.columnCount},(_,index)=>scalar(row.getCell(index+1).value))}));
@@ -69,14 +72,23 @@ async function readExcel(bytes,name='plan.xlsx'){
     }
     if(!best)return {name:sheet.name,headers:[],headerRow:1,rows:[]};
     const rows=all.filter(row=>row.row>best.row&&row.cells.some(value=>value!==null&&value!==''));
-    if(rows.length>1000)fail('每张表最多导入1000条记录，请按单位工程拆分。');
-    return {name:sheet.name,headerRow:best.row,headers:best.cells.map(value=>clean(value)),rows};
+    if(rows.length>2500)fail('每张表最多导入2500条记录（含汇总项），请按单位工程拆分。');
+    const headers=best.cells.map(value=>clean(value)),unitAssignments=[];
+    if(exported){
+      headers.push('工作编号','行类型','父工作编号');
+      for(const row of rows){const m=exportMap.get(String(row.cells[0]));if(!m)fail('序号缺少原工作编号映射，请重新导出或人工设置字段。');
+        const mapped=row.cells.slice(0,7);while(mapped.length<7)mapped.push(null);
+        mapped[4]=String(mapped[4]??'').split(/[,，;；]+/).map(s=>s.trim()).filter(Boolean).map(token=>{const match=/^(\d+)(.*)$/.exec(token);return match&&exportMap.has(match[1])?exportMap.get(match[1]).id+match[2]:token;}).join(', ');
+        row.cells=[...mapped,m.id,m.role,exportMap.get(String(m.parent))?.id??''];if(m.unit)unitAssignments.push({id:m.id,unit:m.unit,unitType:m.unitType});
+      }
+    }
+    return {name:sheet.name,headerRow:best.row,headers,rows,...(exported?{unitAssignments}:{})};
   });
   return {version:1,kind:'excel-import',name:String(name).slice(0,160),sheets};
 }
 
 function normalizeSource(source){
-  if(!source||typeof source!=='object'||!Array.isArray(source.headers)||source.headers.length>40||!Array.isArray(source.rows)||source.rows.length>1000)fail('Excel 来源数据无效。');
+  if(!source||typeof source!=='object'||!Array.isArray(source.headers)||source.headers.length>40||!Array.isArray(source.rows)||source.rows.length>2500)fail('Excel 来源数据无效。');
   const str=(value,max)=>{if(typeof value!=='string'||value.length>max)fail('Excel 来源文字无效。');return value;};
   const headers=source.headers.map(value=>str(value,4000));
   const rows=source.rows.map(row=>{
@@ -105,7 +117,7 @@ function analyzeExcel(sheet,mapping=mappingFor(sheet.headers),name='plan.xlsx'){
   const at=(row,key)=>mapping[key]<0?'':row.cells[mapping[key]]??'';
   for(const row of source.rows){
     const id=clean(at(row,'id')),label=clean(at(row,'name')),value=at(row,'duration');
-    const duration=typeof value==='number'?value:/^\d+\s*(?:天|工日|d)?$/i.test(clean(value))?parseInt(value,10):NaN;
+    const duration=require('./time-values.cjs').parseDays(value);
     const role=clean(at(row,'role')).toLowerCase();
     const summary=['汇总','汇总工作','分组','summary','group','父工作'].includes(role);
     const record={row:row.row,id,label,duration:Number.isFinite(duration)?duration:null,before:clean(at(row,'before')),after:clean(at(row,'after')),
@@ -128,13 +140,13 @@ function analyzeExcel(sheet,mapping=mappingFor(sheet.headers),name='plan.xlsx'){
       seen.add(current.parent);current=ids.get(current.parent);
     }
   }
-  for(const record of records)if(record.role!=='summary'&&(!Number.isInteger(record.duration)||record.duration<0||record.duration>100000))
-    issue(record.row,'工期须为0至100000的整数天，公式单元格须有保存后的计算结果。');
+  for(const record of records)if(record.role!=='summary'&&!require('./time-values.cjs').validDays(record.duration))
+    issue(record.row,'工期须为0至100000的整数或0.5天的倍数，公式单元格须有保存后的计算结果。');
   const edges=[],links=new Map();
   function parseRelations(record,text,direction){
     if(!text)return;
     for(const token of text.split(/[,，;；\n]+/).map(clean).filter(Boolean)){
-      const match=ids.has(token)?[token,token]:/^([A-Za-z0-9_][A-Za-z0-9_.-]*?)(?:(FS|SS|FF|SF)(?:\s*([+-])\s*(\d+)\s*(?:天|工日|d)?)?)?$/i.exec(token);
+      const match=ids.has(token)?[token,token]:/^([A-Za-z0-9_][A-Za-z0-9_.-]*?)(?:(FS|SS|FF|SF)(?:\s*([+-])\s*(\d+(?:\.[05])?)\s*(?:天|工日|d)?)?)?$/i.exec(token);
       if(!match){issue(record.row,'关系文本不完整或格式无法识别：'+token);continue;}
       const ref=match[1],type=(match[2]??'FS').toUpperCase(),lag=match[4]?Number(match[4])*(match[3]==='-'?-1:1):0;
       if(type!=='FS'||lag<0){issue(record.row,'保留但尚不支持计算的关系：'+token+'；当前引擎支持FS和非负时滞。');continue;}
@@ -161,8 +173,9 @@ function analyzeExcel(sheet,mapping=mappingFor(sheet.headers),name='plan.xlsx'){
   if(!issues.length){
     try{
       const engine=require('./engine.cjs');
-      graph=engine.normalize({version:1,title:name.replace(/\.xlsx$/i,'')+' · '+sheet.name,nodes:tasks.map(record=>({id:record.id,label:record.label,
-        kind:record.duration===0?'milestone':'task',duration:record.duration,estimated:false})),edges,importSource:source});
+      const units=new Map((sheet.unitAssignments??[]).map(u=>[u.id,{unit:u.unit,unitType:u.unitType}]));
+      graph=engine.normalize({version:1,title:(name.replace(/\.xlsx$/i,'')+' · '+sheet.name).slice(0,120),nodes:tasks.map(record=>({id:record.id,label:record.label,
+        kind:record.duration===0?'milestone':'task',duration:record.duration,estimated:false,...units.get(record.id)})),edges,importSource:source});
       engine.cpm(graph);
     }catch(error){issue(null,error.message);graph=null;}
   }

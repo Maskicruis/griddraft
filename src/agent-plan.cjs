@@ -81,7 +81,7 @@ class GraphWorkspace{
         const node={...previous,...supplied};
         if(!previous){
           node.kind??='task';
-          if(node.duration===undefined){node.duration=node.kind==='milestone'?0:1;if(node.kind!=='milestone')node.estimated=true;}
+          if(node.duration===undefined){if(node.kind==='milestone')node.duration=0;else node.estimated=true;}
         }
         nodes.set(node.id,node);
         return {...operation,node};

@@ -7,7 +7,7 @@ const {buildSummary,renderSummary}=require('../src/summary.cjs');
 const {cpm,edit}=require('../src/engine.cjs');
 
 function project(count=27){
-  return generateProject({version:1,name:'重复模块验证',foundation:'pile',lineMethod:'cable',
+  return generateProject({version:1,name:'重复模块兼容性验证',foundation:'pile',lineMethod:'cable',templates:require('../src/project.cjs').compatibilityTemplates({foundation:'pile'}),
     units:[{type:'wind',count},{type:'substation',count:1},{type:'collector',count:3},{type:'road',count:1}]}).graph;
 }
 

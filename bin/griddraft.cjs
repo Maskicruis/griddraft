@@ -23,6 +23,7 @@ const help=`GridDraft ${version}
   griddraft plan <input.json | -> --constraints resources.json [--out comparison.json]
   griddraft durations <defaults.txt> [--graph input.json] [--out file.json]
   griddraft duration-catalog <substation.xlsx> --out defaults.txt
+  griddraft export-xlsx <input.json | -> [--mode plan|checklist] [--start YYYY-MM-DD] [--calendar continuous|weekdays] [--title name] --out plan.xlsx
   griddraft edit <input.json | -> --patch operations.json [--out file]
   griddraft network <input.json | -> [--format svg|json] [--view time|logic] [--unit WT01] [--out file]
   griddraft summary <input.json | -> [--format svg|json] [--out file]
@@ -115,7 +116,7 @@ async function main(args){
   if(!command||command==='--help'||command==='help'){process.stdout.write(help);return 0;}
   if(command==='--version'){process.stdout.write(version+'\n');return 0;}
   const choices={validate:[],layout:['--direction','--out'],render:['--critical','--out'],
-    cpm:['--out'],audit:['--out'],plan:['--constraints','--out'],durations:['--graph','--out'],'duration-catalog':['--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--defaults','--format','--view','--out'],batch:['--out','--format','--critical','--view']};
+    cpm:['--out'],audit:['--out'],plan:['--constraints','--out'],durations:['--graph','--out'],'duration-catalog':['--out'],'export-xlsx':['--mode','--start','--calendar','--title','--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--defaults','--format','--view','--out'],batch:['--out','--format','--critical','--view']};
   if(!Object.hasOwn(choices,command))throw usage('未知命令 '+command);
   const {input,flags}=parse(args,choices[command]);
   if(command==='batch')return batch(input,flags);
@@ -157,6 +158,10 @@ async function main(args){
     return 0;
   }
   const graph=await read(input);
+  if(command==='export-xlsx'){
+    if(!flags['--out']||flags['--out']==='-')throw usage('Excel导出需要 --out file.xlsx。');
+    const result=await require('../src/schedule-export.cjs').createScheduleWorkbook(graph,{mode:flags['--mode'],title:flags['--title']||graph.project?.name||graph.title,startDate:flags['--start'],calendar:flags['--calendar']});await write(flags['--out'],result.bytes);return 0;
+  }
   let result;
   if(command==='plan'){
     if(!flags['--constraints']&&!graph.planning?.config)throw usage('plan需要 --constraints resources.json，或源图已保存planning.config。');

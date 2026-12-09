@@ -21,7 +21,7 @@ function validateManifest(m){
   if(m?.kind!=='griddraft-project-bundle'||m.version!==1||!VERSION.test(m.appVersion)||!Array.isArray(m.files)||m.files.length<3||m.files.length>100)throw Error('项目包清单无效。');
   const program='程序/GridDraft-Desktop-'+m.appVersion+'-x64.exe',paths=new Set();let total=0;
   for(const entry of m.files){safe(path.resolve('.'),entry.path);const key=entry.path.toLowerCase();if(paths.has(key)||[MARKER,BOOT,BUNDLE].includes(entry.path)||!/^[a-f0-9]{64}$/.test(entry.sha256)||!Number.isSafeInteger(entry.size)||entry.size<0||!['program','preserve','managed'].includes(entry.policy))throw Error('项目包文件清单无效。');paths.add(key);total+=entry.size;}
-  if(total>800*1024*1024||!m.files.some(e=>e.path===program&&e.policy==='program')||!m.files.some(e=>e.path==='GridDraft.exe'&&e.policy==='preserve')||!m.files.some(e=>e.path==='工期默认值.txt'&&e.policy==='preserve'))throw Error('项目包缺少程序、启动入口或工期附件。');
+  if(total>800*1024*1024||!m.files.some(e=>e.path===program&&e.policy==='program')||!m.files.some(e=>e.path==='GridDraft.exe'&&['preserve','managed'].includes(e.policy))||!m.files.some(e=>e.path==='工期默认值.txt'&&e.policy==='preserve'))throw Error('项目包缺少程序、启动入口或工期附件。');
   return m;
 }
 function metadata(manifest,files){
@@ -31,11 +31,12 @@ function metadata(manifest,files){
 }
 async function distribution({version,executable,launcher,sourceRoot}){
   if(!VERSION.test(version))throw Error('项目版本无效。');
-  const definitions=[['GridDraft.exe',launcher,'preserve'],['程序/GridDraft-Desktop-'+version+'-x64.exe',executable,'program'],
+  const definitions=[['GridDraft.exe',launcher,'managed'],['程序/GridDraft-Desktop-'+version+'-x64.exe',executable,'program'],
     ['工期默认值.txt',null,'preserve'],['配置/资源边界示例.json',path.join(sourceRoot,'examples/workfaces-constraints.json'),'preserve'],
     ['示例/27台工作面演示.json',path.join(sourceRoot,'examples/workfaces-demo.json'),'managed'],['示例/Excel导入示例.xlsx',path.join(sourceRoot,'examples/excel-plan.xlsx'),'managed'],
     ['示例/工程校核算例.json',path.join(sourceRoot,'examples/engineering-reference.json'),'managed'],
     ['说明/使用说明.md',path.join(sourceRoot,'docs/project-installation.md'),'managed'],['说明/资源与工期说明.md',path.join(sourceRoot,'docs/resource-planning.md'),'managed'],
+    ['说明/Excel导出与默认工期.md',path.join(sourceRoot,'docs/excel-schedule-export.md'),'managed'],
     ['说明/LICENSE.txt',path.join(sourceRoot,'LICENSE'),'managed']];
   const entries=new Map(),files=[];
   for(const [relative,file,policy] of definitions){const bytes=file?await fs.readFile(file):Buffer.from(blankDurationText());entries.set(relative,bytes);files.push({path:relative,policy,size:bytes.length,sha256:sha(bytes)});}
@@ -108,6 +109,6 @@ async function installDistribution(root,distribution,{onReady,seedText}={}){
 }
 function projectFileName(value,extension){
   if(typeof value!=='string'||value.length>100||/[\\/<>:"|?*\x00-\x1f]/.test(value)||/[ .]$/.test(value)||/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(value)||!value.trim()||value==='.'||value==='..')throw Error('请使用不含路径的有效文件名。');
-  return value.endsWith(extension)?value:value+extension;
+  return value.toLowerCase().endsWith(extension.toLowerCase())?value:value+extension;
 }
 module.exports={MARKER,BOOT,BUNDLE,PREFIX,sha,safe,protectedPath,atomic,bytesOrNull,metadata,validateManifest,distribution,archiveProject,readArchive,readHome,installDistribution,projectFileName};

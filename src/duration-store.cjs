@@ -33,7 +33,7 @@ function createDurationStore(directory,seedFile,{getProjectRoot}={}){
     const records=new Map(current.catalog.records.map(r=>[r.key,r])),lines=current.text.replace(/^\uFEFF/,'').split(/\r?\n/);
     for(const p of patches){
       if(!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$/.test(p.key??'')||p.key.startsWith('REF'))throw Error('参考REF记录保留原始基准，请修改对应模板或新增项目覆盖条目。');
-      if(p.days!==undefined&&p.days!==null&&(!Number.isInteger(p.days)||p.days<0||p.days>100000))throw Error('工期须为0至100000整数工日。');
+      if(p.days!==undefined&&p.days!==null&&!require('./time-values.cjs').validDays(p.days))throw Error('工期须为0至100000整数或0.5工日的倍数。');
       const prior=records.get(p.key);if(!prior&&(!p.label||!p.scope))throw Error('新增工期条目需要名称和工程范围。');
       const start=lines.findIndex(line=>line.trim()==='['+p.key+']');let end=start<0?lines.length:lines.findIndex((line,i)=>i>start&&/^\[.*\]$/.test(line.trim()));if(end<0)end=lines.length;
       if(p.delete){if(start>=0)lines.splice(start,end-start);continue;}
@@ -51,6 +51,7 @@ function createDurationStore(directory,seedFile,{getProjectRoot}={}){
   }
   async function history(){const dir=await historyFolder();const files=(await fs.readdir(dir)).filter(name=>/^\d+-[a-f0-9-]{36}\.txt$/.test(name)).sort().reverse().slice(0,30);return files.map(id=>({id,time:new Date(Number(id.split('-')[0])).toISOString()}));}
   async function restore(id,expectedHash){if(!/^\d+-[a-f0-9-]{36}\.txt$/.test(id))throw Error('历史记录编号无效。');const current=await read();if(current.catalog.hash!==expectedHash)throw Error('工期TXT已变化，请重新读取。');const file=path.join(await historyFolder(),id),st=await fs.lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size>2*1024*1024)throw Error('历史备份不是有效的本地TXT文件。');const text=await fs.readFile(file,'utf8');defaults.parseDurations(text);const historyId=await backup(current.text);await atomic(current.path,text);return {hash:(await read()).catalog.hash,historyId};}
-  return {read,useFile,importBytes,patch,history,restore};
+  async function ensureDefaults(){const current=await read(),merged=defaults.mergeWorkflowDefaults(current.text);if(merged.added){await backup(current.text);await atomic(current.path,merged.text);}return {added:merged.added,...await read()};}
+  return {read,useFile,importBytes,patch,history,restore,ensureDefaults};
 }
 module.exports={createDurationStore};

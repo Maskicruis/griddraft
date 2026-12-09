@@ -71,11 +71,19 @@ app.whenReady().then(async()=>{
   async function migrateDurations(root){
     const target=await require('./src/project-home.cjs').protectedPath(root,'工期默认值.txt');
     const previous=await durationStore.read().catch(()=>null),current=require('./src/durations.cjs').parseDurations(await fs.readFile(target,'utf8'));
-    if(previous&&path.resolve(previous.path)!==path.resolve(target)&&current.records.every(r=>r.days===null&&!r.ref&&!r.reference))await durationStore.importBytes(Buffer.from(previous.text));
+    const shipped=require('./src/durations.cjs').parseDurations(require('./src/durations.cjs').blankDurationText()).hash===current.hash;
+    if(previous&&path.resolve(previous.path)!==path.resolve(target)&&(shipped||current.records.every(r=>r.days===null&&!r.ref&&!r.reference)))await durationStore.importBytes(Buffer.from(previous.text));
     else await durationStore.useFile(target);
   }
   if(initialHome.ready){await projectHome.adoptExisting(initialHome.root);await migrateDurations(initialHome.root);}
+  if(!process.argv.includes('--isolated-test')||process.argv.includes('--test-workflow-defaults'))await durationStore.ensureDefaults();
   const durationDefaults=require('./src/durations.cjs');
+  const exportModule=require('./src/schedule-export.cjs'),exportSettingsFile=path.join(app.getPath('userData'),'xlsx-settings.json');
+  async function exportSettings(){try{return exportModule.exportOptions(JSON.parse(await fs.readFile(exportSettingsFile,'utf8')));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
+  async function rememberExport(options){await write(exportSettingsFile,JSON.stringify(exportModule.exportOptions(options),null,2)+'\n');}
+  route('xlsxSettings',()=>exportSettings());
+  route('xlsx',async(graph,options)=>{const result=await exportModule.createScheduleWorkbook(graph,options),filename=require('./src/project-home.cjs').projectFileName(options.filename||options.title||'工程进度计划','.xlsx');
+    const selected=await dialog.showSaveDialog(window,{title:'导出Excel进度计划',defaultPath:filename,filters:[{name:'Excel进度计划',extensions:['xlsx']}]});if(selected.canceled)return null;await write(selected.filePath,result.bytes);await rememberExport(options);return {path:selected.filePath,rows:result.rows,days:result.days};});
   let lastComparison=null;
   const knownDocuments=new Set();
   let runningAgent=null;
@@ -110,10 +118,11 @@ app.whenReady().then(async()=>{
     if(kind==='graph')output=JSON.stringify(engine.normalize(graph),null,2)+'\n';
     else if(kind==='svg')output=(await draw(graph,{networkView:['time','logic','summary'].includes(options.view)?options.view:null,critical:options.critical===true,unit:options.unit})).svg;
     else if(kind==='events')output=JSON.stringify((await draw(graph,{networkView:'time',unit:options.unit})).network,null,2)+'\n';
+    else if(kind==='xlsx'){const result=await exportModule.createScheduleWorkbook(graph,options);output=result.bytes;await rememberExport(options);}
     else if(kind==='comparison'){if(!lastComparison)throw Error('请先完成工作面比选。');output=JSON.stringify(lastComparison,null,2)+'\n';}
     else if(kind==='project-info'){if(!graph.project)throw Error('当前图没有项目概况和模板。');output=JSON.stringify(graph.project,null,2)+'\n';}
     else throw Error('导出类型不支持。');
-    const file=await projectHome.writeFile(kind,options.filename||({graph:'项目网络',svg:'网络图',events:'事件数据',comparison:'工作面比选','project-info':'项目概况'}[kind]),output);if(kind==='graph')knownDocuments.add(path.resolve(file.path));return file;
+    const file=await projectHome.writeFile(kind,options.filename||({graph:'项目网络',svg:'网络图',events:'事件数据',comparison:'工作面比选','project-info':'项目概况',xlsx:'工程进度计划'}[kind]),output);if(kind==='graph')knownDocuments.add(path.resolve(file.path));return file;
   });
   route('startupDocument',async()=>{
     const file=process.argv.find(a=>a.startsWith('--restore-document='))?.slice(19);if(!file)return null;

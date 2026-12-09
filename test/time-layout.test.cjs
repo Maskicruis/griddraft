@@ -80,7 +80,7 @@ test('manual scale remains uniform and animation does not change time or geometr
 test('short-duration multi-unit projects keep landscape proportions without creating rows for same-time dummies',()=>{
   const projects=require('../src/project.cjs');
   for(const count of [10,27]){
-    const graph=projects.generateProject({version:1,name:'并行机组布局',units:[{type:'wind',count},{type:'substation',count:1}]}).graph;
+    const graph=projects.generateProject({version:1,name:'并行机组布局',templates:projects.compatibilityTemplates(),units:[{type:'wind',count},{type:'substation',count:1}]}).graph;
     const network=buildNetwork(graph),snapshot=JSON.stringify(network);
     for(const viewport of [{width:900,height:600},{width:1400,height:650}])for(const geometry of [timeGeometry,logicGeometry]){
       const layout=geometry(network,{viewport}),ratio=layout.width/layout.height;

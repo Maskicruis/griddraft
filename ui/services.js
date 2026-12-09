@@ -261,11 +261,12 @@ $('agentForm').onsubmit=async event=>{
     if(!conversation.output?.textContent)appendMessage(result.answer,'assistant');
     showDraft(result.draft,stamp);
     conversation.actions=result.actions;
-    if(result.draft&&$('agentAutoApply').checked&&!result.draft.issues.length&&JSON.stringify(ui.graph)===stamp){
+    if(result.draft&&$('agentAutoApply').checked&&result.draft.issues.every(i=>i.code==='MISSING_DURATION')&&JSON.stringify(ui.graph)===stamp){
       await run(async()=>{
         await backupBeforeImport(result.actions);
         const graph=await api.agentApply(ui.graph,result.draft.id);await display(graph,{change:true,fitView:true});showDraft(null,null);
         appendMessage('已自动应用 '+result.draft.changes.length+' 项可撤销修改。','tool');
+        if(result.draft.issues.length)appendMessage('工序清单已生成，未填工期保留为空；补齐前不计算完整计划。','tool');
         await executeInterfaceActions(result.actions);
       });
     }else if(!result.draft){
@@ -341,6 +342,7 @@ async function executeInterfaceActions(actions){
       case 'open':await openGraph();return;
       case 'save':if(await save(false,action.filename))appendMessage('保存操作已完成。','tool');else appendMessage('保存已取消。','tool');break;
       case 'save_as':await save(true,action.filename);break;
+      case 'export_xlsx':{const options={...await api.xlsxSettings(),...action,title:action.title||ui.graph.project?.name||ui.graph.title};if(options.startDate||options.mode==='checklist'){const result=await exportScheduleDirect(options);appendMessage(result?'Excel文件已导出。':'已取消导出。','tool');}else{await openScheduleExport(options);appendMessage('请在本地导出窗口填写开工日期后导出。','tool');}break;}
       case 'export_svg':case 'export_events':case 'export_comparison':case 'export_project_info':{
         const home=await ensureProjectHome();if(!home.ready)throw Error('请先创建项目文件夹。');
         const kind={export_svg:'svg',export_events:'events',export_comparison:'comparison',export_project_info:'project-info'}[action.action];

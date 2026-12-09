@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>中车元素与风电工程网络</title>
+  <rect width="512" height="512" rx="104" fill="#C8102E"/>
+  <path d="M48 167H464" stroke="#fff" stroke-opacity=".24" stroke-width="3"/>
+  <text x="256" y="133" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="102" letter-spacing="2" fill="#fff">CRRC</text>
+  <path d="M256 279L246 426H266Z" fill="#fff"/>
+  <path d="M256 277L249 190Q251 175 261 183L270 264Z M252 278L176 328Q160 333 164 321L240 267Z M260 275L337 314Q351 325 339 328L253 289Z" fill="#fff"/>
+  <circle cx="256" cy="278" r="16" fill="#C8102E" stroke="#fff" stroke-width="9"/>
+  <path d="M102 423H160L198 452H314L352 423H410" fill="none" stroke="#FFD9DF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff"><circle cx="102" cy="423" r="16"/><circle cx="256" cy="452" r="16"/><circle cx="410" cy="423" r="16"/></g>
+</svg>

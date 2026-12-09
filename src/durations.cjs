@@ -1,5 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
+const {validDays,parseDays}=require('./time-values.cjs');
 const validKey=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$/;
 const types=new Set(['wind','substation','collector','road','task']);
 function bad(message){throw Object.assign(Error(message),{code:'DURATION_DEFAULTS'});}
@@ -24,8 +25,7 @@ function parseDurations(text){
   const records=entries.map(({key,fields:f,line})=>{
     const raw=f['工期']??'待填写';let days=null;
     if(!['','待填写','待填','?'].includes(raw)){
-      if(!/^\d+\s*(?:工日|天)?$/.test(raw)||parseInt(raw,10)>100000)bad('第'+line+'行 '+key+'：工期须为0至100000整数工日或“待填写”。');
-      days=parseInt(raw,10);
+      days=parseDays(raw);if(!validDays(days))bad('第'+line+'行 '+key+'：工期须为0至100000整数或0.5工日的倍数，或“待填写”。');
     }
     const reference=key.startsWith('REF');
     const scope=f['工程']||(types.has(key.split('.')[0])?key.split('.')[0]:'task');
@@ -51,7 +51,7 @@ function resolve(catalog,key){
 }
 function basis(value){return {key:value.key,days:value.days,source:value.source,referenceKey:value.referenceKey,catalogHash:value.catalogHash,mode:'default'};}
 function normalizeBasis(value){
-  if(!value||!validKey.test(value.key)||!Number.isInteger(value.days)||value.days<0||value.days>100000||!['default','manual'].includes(value.mode)||typeof value.source!=='string'||value.source.length>1000||!/^[a-f0-9]{64}$/.test(value.catalogHash))bad('工期来源记录无效。');
+  if(!value||!validKey.test(value.key)||!validDays(value.days)||!['default','manual'].includes(value.mode)||typeof value.source!=='string'||value.source.length>1000||!/^[a-f0-9]{64}$/.test(value.catalogHash))bad('工期来源记录无效。');
   if(value.referenceKey!==null&&value.referenceKey!==undefined&&!validKey.test(value.referenceKey))bad('工期引用编号无效。');
   return {key:value.key,days:value.days,source:value.source,referenceKey:value.referenceKey??null,catalogHash:value.catalogHash,mode:value.mode};
 }
@@ -82,16 +82,16 @@ function serialize(records,comment='通用模板，未提供的工期保留待�
     '['+r.key+']\n名称 = '+clean(r.label)+'\n工程 = '+r.scope+'\n工期 = '+(r.days===null?'待填写':r.days)+'\n性质 = '+clean(r.role)+'\n来源 = '+clean(r.source)+(r.ref?'\n引用 = '+r.ref:'')+(r.context?'\n位置说明 = '+clean(r.context):'')+'\n').join('\n');
 }
 function blankDurationText(){
-  const templates=require('./project.cjs').templates({foundation:'pile'});
-  return serialize(Object.entries(templates).flatMap(([scope,t])=>t.steps.map(step=>({key:scope+'.'+step.id,label:step.label,scope,days:null,role:'模板',source:'待提供本项目工期'}))));
+  return serialize(require('./workflow-defaults.cjs').records(),'默认值依据全流程工序分解表；原表“/”及空白保留待填写。工期支持0.5天。');
 }
+function mergeWorkflowDefaults(text){const current=parseDurations(text),known=new Set(current.records.map(r=>r.key)),added=require('./workflow-defaults.cjs').records().filter(r=>!known.has(r.key));return {text:added.length?text+'\n'+serialize(added,'新增全流程表默认工序；原有条目保留。'):text,added:added.length};}
 function catalogTextFromExcel(book,fileHash){
   const {mappingFor}=require('./excel.cjs');const records=[];
   for(const [sheetIndex,sheet] of book.sheets.entries()){
     const map=mappingFor(sheet.headers);if(map.name<0||map.duration<0)continue;let context='';
     for(const row of sheet.rows){
       const label=clean(row.cells[map.name]),raw=row.cells[map.duration];if(!label)continue;
-      const days=typeof raw==='number'?raw:/^\d+\s*(?:工日|天)?$/.test(clean(raw))?parseInt(raw,10):null;
+      const value=parseDays(raw),days=validDays(value)?value:null;
       const before=map.before>=0?row.cells[map.before]:null,after=map.after>=0?row.cells[map.after]:null;
       const summary=!clean(before)&&!clean(after);if(summary)context=label;
       records.push({key:'REF.S'+(sheetIndex+1)+'.R'+String(row.row).padStart(4,'0'),label,scope:'substation',days,role:summary?'汇总候选（不可直接计算）':'工序候选',
@@ -102,4 +102,4 @@ function catalogTextFromExcel(book,fileHash){
   if(!records.length)bad('参考表中未找到工序名称与工期列。');
   return blankDurationText()+'\n'+serialize(records,'以下为升压站参考表原值；保留所有记录，不推测编号或依赖映射。');
 }
-module.exports={parseDurations,resolve,normalizeBasis,applyTemplateDefaults,applyGraphDefaults,serialize,blankDurationText,catalogTextFromExcel};
+module.exports={parseDurations,resolve,normalizeBasis,applyTemplateDefaults,applyGraphDefaults,serialize,blankDurationText,mergeWorkflowDefaults,catalogTextFromExcel};

@@ -75,7 +75,8 @@
       "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$"
     },
     "days": {
-      "type": "integer",
+      "type": "number",
+      "multipleOf": 0.5,
       "minimum": 0,
       "maximum": 100000
     },

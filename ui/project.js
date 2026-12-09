@@ -48,11 +48,11 @@ function renderSteps(){
   $('templateSteps').replaceChildren(...template.steps.map(step=>{
     const row=el('tr');row.insertCell().textContent=step.id;
     for(const [name,value] of [['label',step.label],['duration',step.duration],['after',step.after.join(',')]]){
-      const input=el('input');input.value=value;input.name=name;
+      const input=el('input');input.value=value??'';input.name=name;
       input.setAttribute('aria-label',step.id+' '+name);
       if(name==='duration'){
-        input.type='number';input.min='0';input.max='100000';input.step='1';
-        input.required=true;
+        input.type='number';input.min='0';input.max='100000';input.step='0.5';
+        input.placeholder='待填写';
         input.oninput=()=>{step.estimated=false;if(step.durationBasis)step.durationBasis.mode='manual';};
         input.title=step.estimated?'模板占位工期，待估算':'已录入估算工期';
       }
@@ -96,7 +96,7 @@ async function populateProject(brief){
   renderGroups(brief.units??[]);
   intake.type=$('projectType').value;
   renderSteps();
-  statusLine('projectStatus',brief.notes?.join(' ')||'工期默认值由本地TXT读取；未填写的工序仍为占位，确认后生成。');
+  statusLine('projectStatus',brief.notes?.join(' ')||'默认工序与工期来自全流程表及本地TXT；空白保留待填写，补齐后才能计算完整网络。');
 }
 
 async function openProject({automatic=false}={}){
@@ -131,7 +131,8 @@ $('templatePreview').onclick=()=>projectAction(async()=>{
   const brief=readProject(),type=intake.type;
   const result=await api.projectGenerate({...brief,name:'模块模板',units:[{type,count:1,prefix:projectPrefixes[type]}]});
   const unit=result.units[0].id;
-  const drawing=await api.draw(result.graph,{networkView:'logic',unit});
+  const missing=result.graph.nodes.some(n=>n.kind!=='milestone'&&n.duration===undefined);
+  const drawing=await api.draw(result.graph,{networkView:missing?null:'logic',unit});
   const svg=new DOMParser().parseFromString(drawing.svg,'image/svg+xml');
   if(svg.documentElement.localName!=='svg')throw Error('模块预览失败。');
   $('draftCanvas').replaceChildren(document.importNode(svg.documentElement,true));

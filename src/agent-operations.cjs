@@ -23,7 +23,7 @@ function registerAgentOperations(tool,workspace,services,emit){
   tool('generate_from_excel','仅在Excel工作编号、工期及依赖校验通过后生成网络草稿。不会把Excel行号当成原工作编号。',{},async()=>{
     const graph=await need('generateExcel')();const result=workspace.replace(graph);workspace.actions.push({action:'clear_file'});return result;
   });
-  tool('update_duration_defaults','修改本地工期默认TXT并自动备份。先查询list_duration_defaults取得当前hash作为expectedHash。patches每项包含key及days（整数工日或null待填），可带label/scope/source/ref/delete。新增条目必须有label和scope。REF基准不可改，使用普通模板/项目覆盖条目。只更新默认文件，不自动覆盖当前图。',{
+  tool('update_duration_defaults','修改本地工期默认TXT并自动备份。先查询list_duration_defaults取得当前hash作为expectedHash。patches每项包含key及days（0.5工日的倍数或null待填），可带label/scope/source/ref/delete。新增条目必须有label和scope。REF基准不可改，使用普通模板/项目覆盖条目。只更新默认文件，不自动覆盖当前图。',{
     expectedHash:{type:'string',required:true},patches:{type:'array',required:true,items:{type:'json'}}
   },async({patches,expectedHash})=>{const result=await need('patchDurations')(patches,expectedHash);emit({kind:'notice',text:'工期默认值已写入；历史备份 '+result.historyId+'。'});return result;});
   tool('apply_duration_defaults','将最新TXT中的有效默认工期应用到当前网络草稿，保留已经手改的项目工期；未填和范围不符的条目不会猜测。',{},async()=>{

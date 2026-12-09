@@ -70,7 +70,8 @@ test('a persistent Harness conversation edits structure, follows up on its draft
   const fourth=await session.run({graph:restored,question:'根据项目概况生成一个2台风机、1座升压站、100公里线路的新项目。'},options);
   const generated=session.preview(restored,fourth.draft.id);
   assert.equal(generated.project.units.find(unit=>unit.type==='wind').count,2);
-  assert.ok(generated.nodes.some(node=>node.id==='WT02.grid'));
-  assert.ok(generated.edges.some(edge=>edge.from==='SS01.ready'&&edge.to==='PROJECT.ENERGIZE'));
+  assert.ok(generated.nodes.some(node=>node.id==='WT02.GRID'));
+  assert.ok(generated.edges.some(edge=>edge.from==='SS01.P30'&&edge.to==='PROJECT.ENERGIZE'));
+  assert.ok(generated.nodes.some(node=>node.duration===undefined));
   assert.equal(script.length,0);
 });
