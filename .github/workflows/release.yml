@@ -110,6 +110,15 @@ jobs:
             "$($hash.Hash.ToLowerInvariant())  $(Split-Path $asset -Leaf)"
           }
           $checksums | Set-Content -LiteralPath 'dist/SHA256SUMS.txt' -Encoding ascii
+      - name: Retain desktop diagnostics when verification fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-verification-diagnostics
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/griddraft-ui-proof
+            ${{ runner.temp }}/griddraft-project-proof
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release

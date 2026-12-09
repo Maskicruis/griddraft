@@ -13,3 +13,12 @@ test('restart timeout reports failure and removes only the handoff file',async t
   await assert.rejects(()=>launchAndConfirm({root,program:'fixture',version:'1.2.3',timeout:10,launch:()=>({unref(){},on(){}})}),/旧窗口将保留/);
   assert.equal(await fs.readFile(path.join(root,'用户资料.txt'),'utf8'),'keep');
 });
+
+test('Windows path aliases acknowledge the same real handoff and duplicate readiness is safe',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows path aliases');
+ const root=await temporary(t),token=require('node:crypto').randomUUID(),file=path.join(root,'更新/启动确认-'+token+'.json');
+ await fs.mkdir(path.dirname(file));await fs.writeFile(file,JSON.stringify({kind:'request',version:'1.2.3',token}));
+ const args=['--handoff-file='+file.toUpperCase(),'--handoff-token='+token];
+ await acknowledge({root,version:'1.2.3',args});await acknowledge({root,version:'1.2.3',args});
+ assert.equal(JSON.parse(await fs.readFile(file,'utf8')).kind,'ready');
+});

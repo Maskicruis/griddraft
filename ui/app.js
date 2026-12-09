@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const ui={graph:null,file:null,previous:[],next:[],selected:null,list:'node',link:null,critical:false,
-  timeline:false,analysis:null,network:null,audit:null,summary:null,view:'time',workTable:false,zoom:1,busy:false,dirty:false,pointer:null,unit:null,drill:null,motion:true,viewport:null};
+  timeline:false,analysis:null,network:null,audit:null,summary:null,view:'time',workTable:false,zoom:1,busy:false,dirty:false,pointer:null,unit:null,drill:null,motion:true,viewport:null,startup:{ready:false,error:null}};
 try{ui.motion=localStorage.getItem('griddraft-motion')!=='off';}catch{}
 const names={task:'工序',decision:'判断',milestone:'里程碑'};
 const api=window.grid;
@@ -455,4 +455,4 @@ document.addEventListener('keydown',e=>{
   if(k==='s'){e.preventDefault();$('save').click();}
   if(k==='z'&&!e.target.matches('input,textarea,select')){e.preventDefault();$(e.shiftKey?'redo':'undo').click();}
 });
-run(async()=>{const opened=await api.startupDocument();await display(opened?.graph??blank(),{fresh:true,view:opened?'auto':'flow'});if(opened){ui.file=opened.file;changeDirty(false);}await api.rendererReady();});
+run(async()=>{try{const opened=await api.startupDocument();await display(opened?.graph??blank(),{fresh:true,view:opened?'auto':'flow'});if(opened){ui.file=opened.file;changeDirty(false);}await api.rendererReady();ui.startup.ready=true;}catch(error){ui.startup.error=error.message;throw error;}});

@@ -60,7 +60,8 @@ async function run(){
     const token=randomUUID(),handoff=path.join(root,'更新/启动确认-'+token+'.json');await fs.writeFile(handoff,JSON.stringify({kind:'request',version:installed.boot.appVersion,token,document:saved}));
     launch(path.join(root,'GridDraft.exe'),['--restore-document='+saved,'--handoff-file='+handoff,'--handoff-token='+token]);page=await connect();
     await page.waitForFunction(()=>ui.file!==null);
-    for(let i=0;i<100&&JSON.parse(await fs.readFile(handoff,'utf8')).kind!=='ready';i++)await sleep(100);
+    await page.waitForFunction(()=>ui.startup?.ready||ui.startup?.error,null,{timeout:20000});
+    assert.equal(await page.evaluate(()=>ui.startup.error),null);
     assert.equal((await home.readHome(root)).root,root);assert.equal(JSON.parse(await fs.readFile(handoff,'utf8')).kind,'ready');
     assert.equal(await page.evaluate(()=>ui.graph.nodes.find(n=>n.id==='A').label),'施工准备（对话修改）');
     assert.equal(durations.parseDurations(await fs.readFile(path.join(root,'工期默认值.txt'),'utf8')).records[0].days,5);
