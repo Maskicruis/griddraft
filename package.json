@@ -2,7 +2,7 @@
   "name": "griddraft",
   "productName": "GridDraft",
   "description": "Desktop and command-line editor for directed network diagrams",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "license": "MIT",
   "author": "GridDraft contributors",
   "main": "src/engine.cjs",
@@ -15,6 +15,8 @@
   "files": [
     "src/*.cjs",
     "src/*.mjs",
+    "src/reader.js",
+    "src/reader.css",
     "bin",
     "schema",
     "data",

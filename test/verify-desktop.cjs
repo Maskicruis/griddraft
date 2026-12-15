@@ -127,6 +127,63 @@ async function run(){
     assert.equal(await page.evaluate(()=>ui.view),'logic');
     assert.ok(await page.evaluate(()=>ui.zoom>=.78));
     await page.screenshot({path:path.join(output,'25-结构图可读模式.png')});
+    const fontSize=()=>page.locator('#stage [data-label-for] text').first().evaluate(n=>n.getScreenCTM().a*parseFloat(n.getAttribute('font-size')));
+    assert.ok(await fontSize()>=16,'Default work names must be readable');
+    await page.locator('#fit').click();
+    await page.locator('#objects .object[data-id="WT10.erect"]').click();
+    assert.ok(await fontSize()>=16);
+    assert.ok(await page.locator('#stage [data-label-for][data-activity="WT10.erect"]').evaluate(n=>{
+      const a=n.getBoundingClientRect(),b=document.querySelector('#canvas').getBoundingClientRect();
+      return a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom;
+    }));
+    await page.evaluate(async brief=>{
+      const {graph}=await api.projectGenerate(brief);
+      await run(()=>display(graph,{fresh:true,view:'auto'}));
+    },require('../examples/project-brief.json'));
+    assert.equal(await page.evaluate(()=>ui.view),'summary');
+    assert.equal(await page.evaluate(()=>ui.analysis),null);
+    const draftBefore=await page.evaluate(()=>JSON.stringify(ui.graph));
+    await page.locator('#present').click();
+    await page.locator('#reader .gd-sheet [data-module]').first().waitFor();
+    await page.screenshot({path:path.join(output,'28-演示总览.png')});
+    await page.locator('#reader [data-module][data-unit="WT01"]').first().click();
+    assert.equal(await page.locator('#reader [data-label-for]').count(),24);
+    assert.ok(await page.locator('#reader [data-resume]').count()>0);
+    assert.equal(await page.locator('#reader .gd-time').isDisabled(),true);
+    await page.locator('#reader .gd-find').fill('P05');
+    assert.match(await page.locator('#reader .gd-detail').textContent(),/0.5 天/);
+    await page.locator('#reader .gd-find').fill('');
+    await page.locator('#reader .gd-pane').focus();
+    await page.keyboard.press('End');
+    assert.match(await page.locator('#reader .gd-detail').textContent(),/WT01.P24/);
+    await page.screenshot({path:path.join(output,'29-机组分行阅读.png')});
+    await page.locator('#reader .gd-home').click();
+    await page.locator('#reader .gd-scope').selectOption('1');
+    await page.locator('#reader .gd-fit').click();
+    await page.locator('#reader .gd-read').click();
+    assert.ok(await page.locator('#reader .gd-map').isVisible());
+    await page.locator('#reader .gd-map').click({position:{x:140,y:36}});
+    assert.ok(await page.locator('#reader .gd-pane').evaluate(n=>n.scrollLeft>0&&n.scrollTop>0));
+    await page.locator('#reader .gd-exit').click();
+    assert.equal(await page.evaluate(()=>JSON.stringify(ui.graph)),draftBefore);
+    await page.locator('#unitScope').selectOption('SS01');
+    await page.waitForFunction(()=>!ui.busy&&ui.unit==='SS01');
+    assert.equal(await page.evaluate(()=>ui.view),'logic');
+    assert.equal(await page.locator('#stage [data-label-for]').count(),30);
+    assert.equal(await page.locator('#stage [data-duration-for]').filter({hasText:'待填写'}).count(),2);
+    assert.ok(await fontSize()>=16);
+    await page.screenshot({path:path.join(output,'30-升压站结构初稿.png')});
+    await page.evaluate(()=>run(async()=>display(await api.demo(),{fresh:true,view:'logic'})));
+    await page.keyboard.press('F6');
+    await page.locator('#reader .gd-filter').selectOption('critical');
+    await page.locator('#reader .gd-pane').focus();
+    await page.keyboard.press('ArrowRight');
+    assert.match(await page.locator('#reader .gd-count').textContent(),/2 \/ 4/);
+    await page.screenshot({path:path.join(output,'31-关键工作讲解.png')});
+    await page.locator('#reader .gd-time').click();
+    assert.match(await page.locator('#reader .gd-detail').textContent(),/F08-P/);
+    await page.keyboard.press('Escape');
+    await page.locator('#reader').waitFor({state:'hidden'});
     await page.locator('#projectOpen').click();
     await page.locator('#projectExcel').click();
     await page.locator('#excelDialog').waitFor();
@@ -383,7 +440,7 @@ async function run(){
     await page.screenshot({path:path.join(output,'20-工期TXT与来源条目.png')});
     await page.locator('#planningClose').click();
     assert.deepEqual(errors,[]);
-    const result={workingFaceComparison:true,all27Candidates:true,unknownCostBlocksRecommendation:true,comparisonPreservesSource:true,durationTextImport:true,engineeringReference14Days:true,diagramRuleChecks:8,excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
+    const result={readableWorkNames:true,locateFromThumbnail:true,presentation:true,foldedSerialWork:true,criticalSteps:true,minimap:true,draftStructure:true,workingFaceComparison:true,all27Candidates:true,unknownCostBlocksRecommendation:true,comparisonPreservesSource:true,durationTextImport:true,engineeringReference14Days:true,diagramRuleChecks:8,excelImport:true,excelSurvivesRestart:true,adaptiveTimeLayout:true,flowingArrows:true,reducedMotion:true,repeatedModuleSummary:true,clickDrillDown:true,keyboardDrillDown:true,returnToSummary:true,projectIntake:true,moduleTemplates:true,unitScope:true,modelSettings:true,credentialsSurviveRestart:true,harnessDraft:true,fullNetworkEditing:true,
       multiTurnContext:true,draftPreview:true,pluginPlaceholder:true,timeScaledNetwork:true,structuralNetwork:true,
       workTableRecalculates:true, guiTimeline:true, drawAndConnect:true, positionUndo:true, criticalPathDays:34};
     await fs.writeFile(path.join(output,'gui-verification.json'),JSON.stringify(result,null,2),'utf8');

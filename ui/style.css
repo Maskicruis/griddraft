@@ -39,6 +39,7 @@ h2{font-size:15px;margin:0} .objects input{margin:10px 9px 2px;min-width:0;font-
 #stage [data-edge].selected path:last-of-type{stroke:#0e6a9d;stroke-width:4}
 #stage [data-event].selected circle{stroke:#edab33;stroke-width:3.5}
 #stage [data-activity].selected path{stroke-width:4}
+#stage [data-label-for].selected text{fill:#075171;stroke:#ddf2ff;stroke-width:6}
 #stage [data-event],#stage [data-activity]:not([data-activity=""]){cursor:pointer}
 .view-switch{background:#edf4fa;border-radius:7px;padding:3px}
 .view-switch button{border-color:transparent}

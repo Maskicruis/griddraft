@@ -12,8 +12,8 @@ GridDraft项目/
   配置/                        资源示例、启动记录、修改历史
   项目/                        保存的网络JSON
   导入/                        自行放入的项目资料
-  导出/                        SVG、事件、方案JSON
-  示例/                        Excel导入、网络和资源演示
+  导出/                        SVG、HTML、事件、方案JSON
+  示例/                        两份离线演示HTML、Excel导入、网络和资源演示
   说明/                        使用说明和更新参考
   工具/命令行/                 griddraft.cmd、node.exe及完整依赖
   更新/                        更新包与恢复文件

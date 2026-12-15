@@ -19,7 +19,7 @@ async function run(){
       const last=payload.messages.findLastIndex(m=>m.role==='user'),prompt=String(payload.messages[last]?.content),count=payload.messages.slice(last+1).filter(m=>m.role==='tool').length;
       const commands={
         '导入算例并保存':[['list_project_files',{}],['load_material',{type:'graph',fileId:'示例/工程校核算例.json'}],['interface_action',{action:'save',filename:'对话基线'}]],
-        '修改工序并导出':[['edit_network',{operations:[{op:'put-node',node:{id:'A',label:'施工准备（对话修改）',duration:4}}]}],['interface_action',{action:'save'}],['interface_action',{action:'export_svg',filename:'对话网络图'}]],
+        '修改工序并导出':[['edit_network',{operations:[{op:'put-node',node:{id:'A',label:'施工准备（对话修改）',duration:4}}]}],['interface_action',{action:'save'}],['interface_action',{action:'export_svg',filename:'对话网络图'}],['interface_action',{action:'export_html',filename:'对话演示'}]],
         '默认垫层改为五天':[['list_duration_defaults',{query:'垫层'}],['update_duration_defaults',{expectedHash:durations.parseDurations(privateText).hash,patches:[{key:'wind.blinding',days:5}]}]],
         '导入27台并比较二三个面':[['load_material',{type:'graph',fileId:'示例/27台工作面演示.json'}],['load_material',{type:'constraints',fileId:'配置/资源边界示例.json'}],['set_planning_constraints',{config:{faces:[2,3]}}],['compare_workfaces',{}],['interface_action',{action:'show_planning'}],['interface_action',{action:'export_comparison',filename:'对话工作面比选'}]],
         '导出Excel进度计划':[['interface_action',{action:'export_xlsx',title:'中车扶余二号EPC项目进度计划0825',filename:'中车扶余二号EPC项目进度计划0825.xlsx',startDate:'2027-04-01',calendar:'continuous'}]]
@@ -48,6 +48,7 @@ async function run(){
     async function ask(question){await page.locator('#agentQuestion').fill(question);await page.locator('#agentSend').click();await page.waitForFunction(()=>!conversation.running,null,{timeout:35000});const content=await page.locator('#agentMessages').textContent();assert.doesNotMatch(content,/操作未完成|HTTP 500|本次失败/);}
     await ask('导入算例并保存');const saved=path.join(root,'项目/对话基线.json');assert.equal(JSON.parse(await fs.readFile(saved,'utf8')).nodes.length,require('../examples/engineering-reference.json').nodes.length);
     await ask('修改工序并导出');assert.equal(JSON.parse(await fs.readFile(saved,'utf8')).nodes.find(n=>n.id==='A').label,'施工准备（对话修改）');assert.match(await fs.readFile(path.join(root,'导出/对话网络图.svg'),'utf8'),/<svg/);
+    assert.match(await fs.readFile(path.join(root,'导出/对话演示.html'),'utf8'),/GridReader.mount/);
     await page.locator('#undo').click();await page.waitForFunction(()=>ui.graph.nodes.find(n=>n.id==='A')?.label!=='施工准备（对话修改）');
     await ask('默认垫层改为五天');assert.equal(durations.parseDurations(await fs.readFile(path.join(root,'工期默认值.txt'),'utf8')).records[0].days,5);assert.ok((await fs.readdir(path.join(root,'配置/工期历史'))).length>0);
     await ask('导入27台并比较二三个面');assert.deepEqual(await page.evaluate(()=>planning.result.scenarios.map(s=>s.duration)),[147,103]);

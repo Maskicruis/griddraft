@@ -34,16 +34,39 @@ function frameZoom(){
   const width=vb.width*ui.zoom,height=vb.height*ui.zoom;
   svg.style.width=width+'px';svg.style.height=height+'px';
   $('stage').style.width=Math.ceil(width)+'px';$('stage').style.height=Math.ceil(height)+'px';
-  $('zoom').textContent=Math.round(ui.zoom*100)+'%';
+  $('zoom').textContent=(ui.zoom<.8?'缩略 · ':'')+(ui.zoom<.01?(ui.zoom*100).toFixed(2):Math.round(ui.zoom*100))+'%';
+}
+function zoomAt(value,x,y){
+  const pane=$('canvas'),stage=$('stage');
+  if(pane.hidden||!stage.firstElementChild)return;
+  const bounds=pane.getBoundingClientRect(),before=stage.getBoundingClientRect();
+  const anchorX=x??bounds.left+pane.clientWidth/2,anchorY=y??bounds.top+pane.clientHeight/2;
+  const previous=ui.zoom;
+  ui.zoom=Math.min(4,Math.max(.0001,value));frameZoom();
+  const after=stage.getBoundingClientRect();
+  pane.scrollBy(after.left+(anchorX-before.left)*ui.zoom/previous-anchorX,after.top+(anchorY-before.top)*ui.zoom/previous-anchorY);
+}
+function readingScale(){return ui.view==='flow'?1.24:1;}
+function locateSelection(){
+  if(!ui.selected||$('canvas').hidden)return;
+  const {kind,id}=ui.selected,key=CSS.escape(String(id));
+  const marker=$('stage').querySelector(kind==='node'?`[data-label-for][data-activity="${key}"],[data-node="${key}"]`:
+    kind==='edge'?`[data-edge="${key}"]`:`[data-event="${key}"]`);
+  const milestone=kind==='node'&&ui.network?.events.find(e=>e.milestones.some(m=>m.id===id));
+  const target=marker||(milestone&&$('stage').querySelector('[data-event="'+milestone.id+'"]'));
+  if(!target)return;
+  if(ui.zoom<readingScale()){ui.zoom=readingScale();frameZoom();}
+  target.scrollIntoView({block:'center',inline:'center'});
 }
 function fit({readable=false}={}){
   const svg=$('stage').firstElementChild;
   if(!svg||ui.timeline||ui.workTable)return;
   const {width,height}=svg.viewBox.baseVal,view=$('canvas');
-  ui.zoom=Math.max(.05,Math.min(1.25,(view.clientWidth-28)/width,(view.clientHeight-36)/height));
-  if(readable&&['time','logic'].includes(ui.view))ui.zoom=Math.max(.78,ui.zoom);
+  ui.zoom=Math.min(1.35,(view.clientWidth-28)/width,(view.clientHeight-36)/height);
+  ui.zoom=Math.max(readable?readingScale():.0001,ui.zoom);
   frameZoom();
   view.scrollTo(0,0);
+  if(readable)locateSelection();
 }
 function dataForSelection(){
   if(!ui.selected)return null;
@@ -83,15 +106,17 @@ function refresh(){
   $('summaryView').hidden=!ui.graph.nodes.some(node=>node.unit);
   $('summaryView').setAttribute('aria-pressed',String(ui.view==='summary'));
   $('summaryBack').hidden=!ui.unit;
-  $('networkAuto').hidden=!['time','logic'].includes(ui.view)||ui.timeline||ui.workTable;
+  $('networkAuto').hidden=ui.timeline||ui.workTable;
+  $('actualSize').hidden=ui.timeline||ui.workTable;
+  $('present').hidden=!(ui.network||ui.summary)||ui.timeline||ui.workTable;
   $('flowMotion').hidden=!(ui.network||ui.summary)||ui.timeline||ui.workTable;
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
   $('stage').classList.toggle('motion-paused',!ui.motion);
   for(const id of ['add','link','timelineView','workList','edgeList'])$(id).disabled=Boolean(ui.summary);
   $('canvas').hidden=ui.timeline||ui.workTable;$('timeline').hidden=!ui.timeline;$('workTable').hidden=!ui.workTable;
   for(const id of ['minus','plus','fit','zoom'])$(id).hidden=ui.timeline||ui.workTable;
-  $('exportNetworkData').hidden=!ui.network;
-  $('networkAudit').hidden=!ui.network;
+  $('exportNetworkData').hidden=!ui.network||ui.network.draft===true;
+  $('networkAudit').hidden=!ui.audit;
   for(const id of ['direction','layout','cpm'])$(id).hidden=ui.view!=='flow'||ui.timeline||ui.workTable;
   if(!dataForSelection())ui.selected=null;
   if(ui.timeline)drawTimeline();
@@ -106,8 +131,9 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   catch(error){
     if(!['CYCLE','MISSING_DURATION','EMPTY_NETWORK'].includes(error.code))throw error;
     analysisError=error.message;
-    critical=false;timeline=false;view='flow';workTable=false;
-    result=await api.draw(graph,{forceLayout,unit});
+    critical=false;timeline=false;workTable=false;
+    view=error.code==='MISSING_DURATION'?'logic':'flow';
+    result=await api.draw(graph,{forceLayout,unit,viewport,networkView:view==='logic'?'logic':null,animated:true});
   }
   if(fresh){ui.previous=[];ui.next=[];ui.selected=null;ui.file=null;ui.link=null;changeDirty(false);}
   if(change){
@@ -128,11 +154,11 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   if(parsed.documentElement.localName!=='svg')throw Error('绘图引擎返回了无效的 SVG。');
   $('stage').replaceChildren(document.importNode(parsed.documentElement,true));
   refresh();
+  document.dispatchEvent(new Event('griddraft:context-changed'));
   if(fresh||fitView)fit({readable:true});else frameZoom();
   const count=ui.summary?ui.summary.sourceNodeCount+' 个源节点 → '+ui.summary.nodes.length+' 个汇总节点 · 点击模块进入详细网络':ui.network?ui.network.events.length+' 个事件 · '+ui.network.arrows.filter(a=>a.kind==='activity').length+
     ' 道工作 · '+ui.network.arrows.filter(a=>a.kind==='dummy').length+' 条虚工作':ui.graph.nodes.length+' 个节点 · '+ui.graph.edges.length+' 条连线';
   say(analysisError || count+(ui.analysis?' · 逻辑工期 '+ui.analysis.duration+' 天':''),Boolean(analysisError));
-  document.dispatchEvent(new Event('griddraft:context-changed'));
 }
 async function edit(operations){await display(await api.edit(ui.graph,operations),{change:true});}
 function renderList(){
@@ -155,7 +181,7 @@ function renderList(){
   const scroll=$('objects').scrollTop;
   $('objects').replaceChildren(...items.map(item=>{
     const kind=ui.list;
-    const b=button(item.label||(item.from+' → '+item.to),()=>select(kind,item.id),'object'+
+    const b=button(item.label||(item.from+' → '+item.to),()=>{select(kind,item.id);locateSelection();},'object'+
       (ui.selected?.id===item.id&&ui.selected.kind===kind?' active':''));
     b.dataset.id=item.id;
     b.append(el('small',item.id+(kind==='node'?' · '+names[item.kind]:'')));
@@ -190,7 +216,7 @@ function inspector(){
   }
   const kind=ui.selected.kind;
   if(kind==='event'){
-    area.replaceChildren(el('h2','事件 '+selected.id),el('p','最早发生 D'+selected.early+' · 最迟发生 D'+selected.late,'aside-note'));
+    area.replaceChildren(el('h2','事件 '+selected.id),el('p',ui.network?.draft?'工期尚未补齐，事件时间待计算。':'最早发生 D'+selected.early+' · 最迟发生 D'+selected.late,'aside-note'));
     for(const milestone of selected.milestones)area.append(el('p',milestone.label,'aside-note'));
     return;
   }
@@ -249,8 +275,8 @@ function drawWorkTable(){
     const name=row.insertCell();
     if(arc.activityId)name.append(button(arc.label,()=>select('node',arc.activityId)));
     else name.textContent=arc.label;
-    for(const value of [{activity:'工作',lag:'时滞',dummy:'虚工作'}[arc.kind],arc.duration,arc.earlyStart,arc.earlyFinish,arc.totalFloat,arc.freeFloat])
-      row.insertCell().textContent=value;
+    for(const value of [{activity:'工作',lag:'时滞',dummy:'虚工作'}[arc.kind],arc.duration??'待填写',arc.earlyStart,arc.earlyFinish,arc.totalFloat,arc.freeFloat])
+      row.insertCell().textContent=value??'—';
   }
   region.replaceChildren(el('p','ES / EF：最早开始、完成；TF：总时差；FF：按当前双代号箭头事件计算的自由时差，与时标图波形一致。','aside-note'),table);
 }
@@ -324,7 +350,7 @@ async function enterModule(id){
   await display(ui.graph,{unit:module.units[0],view:'logic',timeline:false,workTable:false,fitView:true});
   ui.zoom=1;frameZoom();
   const first=module.sourceIds.find(id=>ui.graph.nodes.find(node=>node.id===id)?.unit===ui.unit);
-  if(first){select('node',first);$('stage').querySelector('[data-activity="'+CSS.escape(first)+'"]')?.scrollIntoView({block:'center',inline:'center'});}
+  if(first){select('node',first);locateSelection();}
 }
 canvas.onpointerdown=event=>{
   if(ui.busy||!ui.graph||event.button!==0)return;
@@ -369,7 +395,14 @@ function endPointer(event){
   if(d.task&&d.position&&event.type==='pointerup')run(()=>edit([{op:'put-node',node:{...d.task,position:d.position}}]));
 }
 canvas.onpointerup=endPointer;canvas.onpointercancel=endPointer;
-canvas.ondblclick=event=>{if(!ui.summary&&!event.target.closest('[data-node],[data-edge],[data-event],[data-activity]')&&ui.graph)newNode(coordinates(event));};
+canvas.ondblclick=event=>{
+  if(ui.zoom<readingScale()){zoomAt(readingScale(),event.clientX,event.clientY);return;}
+  if(!ui.summary&&!event.target.closest('[data-node],[data-edge],[data-event],[data-activity]')&&ui.graph)newNode(coordinates(event));
+};
+canvas.addEventListener('wheel',event=>{
+  if(!(event.ctrlKey||event.metaKey))return;
+  event.preventDefault();zoomAt(ui.zoom*(event.deltaY<0?1.16:1/1.16),event.clientX,event.clientY);
+},{passive:false});
 canvas.addEventListener('keydown',event=>{
   const module=event.target.closest('[data-module]');
   if(module&&['Enter',' '].includes(event.key)){event.preventDefault();run(()=>enterModule(module.dataset.module));}
@@ -411,6 +444,21 @@ async function save(as,filename){
   if(file){ui.file=file;changeDirty(false);say('图文件已保存。');}return Boolean(file);
 }
 $('save').onclick=()=>run(()=>save(false));$('saveAs').onclick=()=>run(()=>save(true));
+async function present(){
+  if(!ui.graph?.nodes.length)throw Error('请先创建或打开网络图。');
+  const {graph,view,unit}=ui;
+  const deck=await api.draw(graph,{presentation:'reader',networkView:view,unit});
+  const dialog=$('reader');
+  dialog.showModal();
+  try{
+    const dispose=GridReader.mount(dialog,deck,{
+      selected:ui.selected?.kind==='node'?ui.selected.id:null,
+      close:()=>dialog.close(),save:()=>api.presentationSave(graph,view,unit)
+    });
+    dialog.addEventListener('close',dispose,{once:true});
+  }catch(error){dialog.close();throw error;}
+}
+$('present').onclick=()=>run(present);
 $('export').onclick=()=>run(async()=>{if(ui.graph&&await api.svg(ui.graph,ui.view==='flow'?ui.critical:ui.view,ui.unit))say('SVG 已导出。');});
 $('exportNetworkData').onclick=()=>run(async()=>{if(await api.networkData(ui.graph,ui.unit))say('双代号事件 JSON 已导出。');});
 for(const [id,view] of [['networkTime','time'],['networkLogic','logic'],['flowView','flow']])
@@ -420,8 +468,8 @@ $('layout').onclick=()=>run(()=>display({...ui.graph,direction:$('direction').va
 $('cpm').onclick=()=>run(()=>display(ui.graph,{critical:!ui.critical,timeline:false}));
 $('timelineView').onclick=()=>run(()=>display(ui.graph,{timeline:!ui.timeline,workTable:false,fitView:true}));
 $('fit').onclick=()=>fit();
-$('actualSize').onclick=()=>{ui.zoom=1;frameZoom();};
-$('networkAuto').onclick=()=>run(()=>display(ui.graph,{view:ui.view==='logic'?'logic':'time',fitView:true,timeline:false,workTable:false}));
+$('actualSize').onclick=()=>zoomAt(1);
+$('networkAuto').onclick=()=>fit({readable:true});
 $('flowMotion').onclick=()=>{
   ui.motion=!ui.motion;$('stage').classList.toggle('motion-paused',!ui.motion);
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
@@ -437,7 +485,7 @@ new ResizeObserver(()=>{
     run(()=>display(ui.graph,{fitView:true}));
   },450);
 }).observe($('canvas'));
-for(const [id,gain] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>{ui.zoom=Math.min(4,Math.max(.05,ui.zoom*gain));frameZoom();};
+for(const [id,gain] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>zoomAt(ui.zoom*gain);
 async function restoreHistory(from,to){
     if(!from.length)return;
     const previous=ui.graph;
@@ -450,6 +498,8 @@ function history(from,to){
 }
 $('undo').onclick=()=>history(ui.previous,ui.next);$('redo').onclick=()=>history(ui.next,ui.previous);
 document.addEventListener('keydown',e=>{
+  if($('reader').open)return;
+  if(e.key==='F6'&&!$('present').hidden&&!document.querySelector('dialog[open]')){e.preventDefault();$('present').click();return;}
   if(!(e.ctrlKey||e.metaKey))return;
   const k=e.key.toLowerCase();
   if(k==='s'){e.preventDefault();$('save').click();}

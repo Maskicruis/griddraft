@@ -70,8 +70,8 @@ function registerPlanTools(ctx, workspace, emit, services={}) {
     return {...result,critical:result.critical.slice(0,100),criticalCount:result.critical.length,context:workspace.context};
   });
   tool('inspect_modules','查看重复模块分组、单位工程编号和保留的外部控制分段。相同结构、工期及外部衔接才可合并显示；不改变源计划。',{},()=>{
-    const summary=summaries.buildSummary(workspace.graph);
-    return {sourceNodes:summary.sourceNodeCount,displayNodes:summary.nodes.length,days:summary.duration,
+    const summary=summaries.buildSummary(workspace.graph,{allowDraft:true});
+    return {sourceNodes:summary.sourceNodeCount,displayNodes:summary.nodes.length,days:summary.duration??null,missing:summary.missing??0,
       repeatedGroups:summary.repeatedGroups,groups:summary.groups};
   });
   tool('list_tasks','分页查找当前工序、工期及紧前关系。查询可匹配工序编号或名称。', {
@@ -150,7 +150,7 @@ function registerPlanTools(ctx, workspace, emit, services={}) {
   });
   tool('undo_draft','撤销当前草稿最近一组修改，保留其他尚未应用的修改。',{},()=>workspace.undo());
   tool('discard_draft','放弃当前所有草稿变更，恢复到已打开的正式图。',{},()=>workspace.discard());
-  tool('interface_action','操作软件界面。action支持：view/focus/layout/undo/redo/new/open/save/save_as/export_svg/export_events/export_comparison/export_project_info/export_xlsx；show_planning/show_durations/project_info/import_project/import_excel/import_durations；show_settings/configure_model/test_model/save_model；check_updates/download_update/install_update/open_project_folder/project_setup；zoom/fit/actual_size/motion/select_unit/show_audit/show_reference/show_demo。export_xlsx导出七列EPC进度计划，使用title、filename、startDate(YYYY-MM-DD)、calendar(continuous每周7天|weekdays周一至周五)、includeSummary；未知开工日期须询问或由本地窗口填写。view为summary/time/logic/flow/timeline/table；focus用kind:node|edge和id；layout用direction；show_settings用section:model|updates|plugins；configure_model只用provider/endpoint/model，不传密钥；zoom用scale；motion用enabled；select_unit用unit。filename只填文件名。动作排队后才执行，不能提前称已保存。',{
+  tool('interface_action','操作软件界面。action支持：view/focus/layout/undo/redo/new/open/save/save_as/export_svg/export_events/export_comparison/export_project_info/export_xlsx；show_planning/show_durations/project_info/import_project/import_excel/import_durations；show_settings/configure_model/test_model/save_model；check_updates/download_update/install_update/open_project_folder/project_setup；zoom/fit/readable/present/export_html/actual_size/motion/select_unit/show_audit/show_reference/show_demo。present打开只读演示；export_html导出当前范围的独立离线演示，readable恢复阅读大小，fit仅用于全图缩略。export_xlsx导出七列EPC进度计划，使用title、filename、startDate(YYYY-MM-DD)、calendar(continuous每周7天|weekdays周一至周五)、includeSummary；未知开工日期须询问或由本地窗口填写。view为summary/time/logic/flow/timeline/table；focus用kind:node|edge和id；layout用direction；show_settings用section:model|updates|plugins；configure_model只用provider/endpoint/model，不传密钥；zoom用scale；motion用enabled；select_unit用unit。filename只填文件名。动作排队后才执行，不能提前称已保存。',{
     action:{type:'string',required:true},view:{type:'string'},id:{type:'string'},kind:{type:'string'},direction:{type:'string'},section:{type:'string'},filename:{type:'string'},
     provider:{type:'string'},endpoint:{type:'string'},model:{type:'string'},scale:{type:'number'},enabled:{type:'boolean'},unit:{type:'string'},title:{type:'string'},startDate:{type:'string'},calendar:{type:'string'},includeSummary:{type:'boolean'},mode:{type:'string'}
   },args=>{

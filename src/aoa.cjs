@@ -25,10 +25,12 @@ function ordered(events, arrows, rank) {
   return { result, next };
 }
 
-function buildNetwork(input) {
+function buildNetwork(input,{allowDraft=false}={}) {
   const graph = normalize(input);
   if (!graph.nodes.length) throw new GraphError('EMPTY_NETWORK', '至少添加一道工作后才能生成双代号网络。');
-  const calculated = cpm(graph);
+  const missing=graph.nodes.filter(n=>n.kind!=='milestone'&&n.duration===undefined).length;
+  const draft=allowDraft&&missing>0;
+  const calculated = draft?null:cpm(graph);
   const byId = new Map(graph.nodes.map(n => [n.id,n]));
   const incoming = new Map(graph.nodes.map(n => [n.id,new Map()]));
   for (const e of graph.edges) {
@@ -118,8 +120,18 @@ function buildNetwork(input) {
   const { result: topology, next } = ordered(events,arrows);
   const es = new Map(events.map(id=>[id,0])), ls = new Map(), layer = new Map(events.map(id=>[id,0]));
   for (const event of topology) for (const e of next.get(event)) {
-    es.set(e.to,Math.max(es.get(e.to),es.get(event)+e.duration));
+    if(!draft)es.set(e.to,Math.max(es.get(e.to),es.get(event)+e.duration));
     layer.set(e.to,Math.max(layer.get(e.to),layer.get(event)+1));
+  }
+  // An unfinished schedule has a topology, but no dates, floats or criticality.
+  // Number events by layer; never substitute a duration to run CPM.
+  if(draft){
+    const numbered=ordered(events,arrows,id=>layer.get(id)).result;
+    const number=new Map(numbered.map((id,i)=>[id,i+1]));
+    return {version:1,kind:'activity-on-arrow',title:graph.title,draft:true,missing,
+      start:number.get(0),finish:number.get(finish),compactedJunctions:compacted,
+      events:numbered.map(id=>({id:number.get(id),layer:layer.get(id),milestones:markers.get(id)||[]})),
+      arrows:arrows.map((arrow,i)=>({...arrow,id:'A'+(i+1),from:number.get(arrow.from),to:number.get(arrow.to)}))};
   }
   const total = es.get(finish);
   for (const event of topology.slice().reverse()) {
@@ -157,6 +169,7 @@ function buildNetwork(input) {
 }
 
 function renderNetwork(network,{view='time',pixelsPerDay,...options}={}) {
+  if(network.draft&&view!=='logic')throw new GraphError('MISSING_DURATION','请补齐工期后再绘制时标图，或切换到双代号结构。');
   if (!['time','logic'].includes(view)) throw new GraphError('INVALID_VIEW','视图须为 time 或 logic。');
   if (pixelsPerDay!==undefined&&(!Number.isInteger(pixelsPerDay)||pixelsPerDay<4||pixelsPerDay>120))
     throw new GraphError('INVALID_SCALE','每日像素须为 4 至 120 的整数。');
@@ -164,4 +177,4 @@ function renderNetwork(network,{view='time',pixelsPerDay,...options}={}) {
   return renderer[view==='time'?'renderTimeNetwork':'renderLogicNetwork'](network,{...options,pixelsPerDay});
 }
 
-module.exports={buildNetwork,renderNetwork};
+module.exports={buildNetwork,renderNetwork,ordered};

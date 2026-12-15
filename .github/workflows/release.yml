@@ -69,6 +69,15 @@ jobs:
           if ($network.kind -ne 'activity-on-arrow' -or $network.duration -ne 34) { throw 'Unexpected demo network output.' }
           & $cli network $plan --out 'dist/GridDraft-Time-Scaled-Example.svg'
           if ($LASTEXITCODE -ne 0) { throw 'CLI failed to export demo SVG.' }
+          & $cli network $plan --format html --out 'dist/GridDraft-Presentation-Critical.html'
+          if ($LASTEXITCODE -ne 0) { throw 'CLI failed to export the offline presentation.' }
+          & $cli project (Join-Path $cliDirectory 'examples/project-brief.json') --format html --out 'dist/GridDraft-Presentation-Windfarm.html'
+          if ($LASTEXITCODE -ne 0) { throw 'CLI failed to export the project presentation.' }
+          foreach ($sample in @(@('Windfarm','01-风场模块与工序'),@('Critical','02-关键工作与时标'))) {
+            $packaged = Join-Path $projectDirectory ("GridDraft项目/示例/" + $sample[1] + ".html")
+            $generated = "dist/GridDraft-Presentation-" + $sample[0] + ".html"
+            if ((Get-FileHash -LiteralPath $packaged).Hash -ne (Get-FileHash -LiteralPath $generated).Hash) { throw 'Packaged presentation does not match CLI output.' }
+          }
           $audit = & $cli audit (Join-Path $cliDirectory 'examples/engineering-reference.json')
           if ($LASTEXITCODE -ne 0 -or ($audit -join "`n" | ConvertFrom-Json).status -ne 'checks-passed') { throw 'Packaged CLI engineering audit failed.' }
           & $cli plan (Join-Path $cliDirectory 'examples/workfaces-demo.json') --constraints (Join-Path $cliDirectory 'examples/workfaces-constraints.json') --out (Join-Path $env:RUNNER_TEMP 'workface-result.json')
@@ -105,6 +114,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Complete project deployment or conversational workflow failed.' }
           Copy-Item -LiteralPath README.md -Destination 'dist/QUICKSTART.md'
           $assets = @($desktop, $bundle, $complete, "dist/GridDraft-Project-$version-windows-x64.zip", 'dist/GridDraft-EPC-Schedule-Example.xlsx', 'dist/GridDraft-Time-Scaled-Example.svg', 'dist/GridDraft-Module-Summary-Example.svg', 'dist/GridDraft-Project-Network-Example.json', 'dist/GridDraft-Excel-Plan-Example.xlsx', 'dist/QUICKSTART.md', 'dist/GridDraft-Engineering-Reference.html', 'dist/GridDraft-Engineering-Time.svg', 'dist/GridDraft-Engineering-Logic.svg', 'dist/GridDraft-Engineering-Checks.json', 'dist/GridDraft-Duration-Defaults.txt', 'dist/GridDraft-Working-Faces-Demo.json', 'dist/GridDraft-Working-Faces-Constraints.json')
+          $assets += @('dist/GridDraft-Presentation-Critical.html','dist/GridDraft-Presentation-Windfarm.html')
           $checksums = foreach ($asset in $assets) {
             $hash = Get-FileHash -LiteralPath $asset -Algorithm SHA256
             "$($hash.Hash.ToLowerInvariant())  $(Split-Path $asset -Leaf)"
@@ -129,6 +139,7 @@ jobs:
             dist/GridDraft-Project-*-windows-x64.zip
             dist/GridDraft-All-in-One-*-windows-x64.zip
             dist/GridDraft-Time-Scaled-Example.svg
+            dist/GridDraft-Presentation-*.html
             dist/GridDraft-Excel-Plan-Example.xlsx
             dist/GridDraft-EPC-Schedule-Example.xlsx
             dist/GridDraft-Module-Summary-Example.svg

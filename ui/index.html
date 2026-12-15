@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
 <title>GridDraft 网络图工作台</title>
+<link rel="stylesheet" href="../src/reader.css"><script src="../src/reader.js" defer></script>
 <link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="services.js" defer></script><script src="installation.js" defer></script><script src="project.js" defer></script><script src="excel.js" defer></script><script src="planning.js" defer></script><script src="excel-export.js" defer></script>
 </head>
 <body>
@@ -38,9 +39,10 @@
       <button id="workList" aria-pressed="false">双代号工作表</button>
       <button id="exportNetworkData">导出事件 JSON</button>
       <button id="networkAudit" hidden>绘图规则检查</button><button id="projectFolder">项目文件夹</button>
-      <button id="networkAuto" hidden title="按当前画布重新排版，保持文字可阅读；可拖动和滚动查看大图">智能适配</button><button id="actualSize">实际大小</button>
+      <button id="present" class="primary" title="隐藏编辑面板，逐项讲解网络，可导出独立 HTML（F6）" hidden>▷ 演示</button>
+      <button id="networkAuto" hidden title="恢复可读字号并定位到选中工序">阅读大小</button><button id="actualSize">实际大小</button>
       <button id="flowMotion" aria-pressed="true">流动箭线</button>
-      <span class="spacer"></span><button id="minus" aria-label="缩小">−</button><button id="fit" title="显示完整图纸；可点智能适配恢复文字阅读大小">全图缩略</button><button id="plus" aria-label="放大">＋</button>
+      <span class="spacer"></span><button id="minus" aria-label="缩小">−</button><button id="fit" title="缩略浏览全图，双击所需位置恢复阅读大小">全图缩略</button><button id="plus" aria-label="放大">＋</button>
     </div>
     <div id="projectNotice" class="project-notice" hidden></div>
     <div id="canvas" tabindex="0" aria-label="可编辑的网络图"><div id="stage"></div></div>
@@ -50,6 +52,7 @@
   </section>
   <aside class="properties"><header><h2>属性</h2></header><div id="properties"></div></aside>
 </main>
+<dialog id="reader" class="gd-reader" aria-label="网络图演示"></dialog>
 <dialog id="xlsxDialog" class="xlsx-dialog" aria-labelledby="xlsxTitle"><form id="xlsxForm">
   <header class="service-head"><h2 id="xlsxTitle">导出 Excel 进度计划</h2><button id="xlsxClose" type="button">关闭</button></header>
   <div class="xlsx-fields"><label>计划名称<input id="xlsxPlanTitle" maxlength="120" required></label><label>文件名<input id="xlsxFilename" maxlength="100" required placeholder="中车扶余二号EPC项目进度计划0825.xlsx"></label><label>导出方式<select id="xlsxMode"><option value="plan">进度计划（计算工期及日期）</option><option value="checklist">工序清单（未填工期保留空白，日期留空）</option></select></label><label>开工日期<input id="xlsxStart" type="date" required></label><label>工作日历<select id="xlsxCalendar"><option value="continuous">连续工日（每周7天）</option><option value="weekdays">周一至周五（不含节假日表）</option></select></label><label class="inline-check"><input id="xlsxSummary" type="checkbox" checked>包含项目和单位工程汇总</label>

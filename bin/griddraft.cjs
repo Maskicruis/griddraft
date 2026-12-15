@@ -25,10 +25,10 @@ const help=`GridDraft ${version}
   griddraft duration-catalog <substation.xlsx> --out defaults.txt
   griddraft export-xlsx <input.json | -> [--mode plan|checklist] [--start YYYY-MM-DD] [--calendar continuous|weekdays] [--title name] --out plan.xlsx
   griddraft edit <input.json | -> --patch operations.json [--out file]
-  griddraft network <input.json | -> [--format svg|json] [--view time|logic] [--unit WT01] [--out file]
-  griddraft summary <input.json | -> [--format svg|json] [--out file]
+  griddraft network <input.json | -> [--format svg|json|html] [--view time|logic] [--unit WT01] [--out file]
+  griddraft summary <input.json | -> [--format svg|json|html] [--out file]
   griddraft import <plan.xlsx> [--sheet name] [--format report|graph] [--out file]
-  griddraft project <description.txt|table.csv|brief.json|-> [--defaults defaults.txt] [--format graph|brief|svg] [--view time|logic] [--out file]
+  griddraft project <description.txt|table.csv|brief.json|-> [--defaults defaults.txt] [--format graph|brief|svg|html] [--view time|logic] [--out file]
   griddraft batch <directory> --out <directory> [--format svg|layout|cpm|network] [--view time|logic] [--critical]
 
 JSON and SVG data go to stdout when --out is omitted. Errors are JSON on stderr.
@@ -100,7 +100,7 @@ async function batch(input,flags){
       outputs.add(key);
       const input=await read(path.join(a,file));
       const graph=Array.isArray(input.units)&&!input.nodes?generateProject(input).graph:input;
-      const content=format==='network'?renderNetwork(buildNetwork(graph),{view:flags['--view']}):
+      const content=format==='network'?renderNetwork(buildNetwork(graph,{allowDraft:flags['--view']==='logic'}),{view:flags['--view']}):
         format==='svg'?(await engine.render(graph,{critical:flags['--critical']})).svg:
           json(format==='layout'?await engine.layout(graph):engine.cpm(graph));
       await write(path.join(b,name),content);
@@ -146,14 +146,15 @@ async function main(args){
   if(command==='project'){
     const format=flags['--format']||'graph';
     const view=flags['--view']||'logic';
-    if(!['graph','brief','svg'].includes(format)||!['time','logic'].includes(view))throw usage('项目输出格式须为 graph、brief 或 svg。');
+    if(!['graph','brief','svg','html'].includes(format)||!['time','logic'].includes(view))throw usage('项目输出格式须为 graph、brief、html 或 svg。');
     let brief=parseProject(await read(input,'text'));
     if(flags['--defaults']){
       const catalog=durationDefaults.parseDurations(await read(flags['--defaults'],'text'));
       const project=require('../src/project.cjs');brief={...brief,templates:durationDefaults.applyTemplateDefaults(brief.templates||project.templates(brief),catalog)};
     }
     const generated=generateProject(brief);
-    await write(flags['--out'],format==='svg'?renderNetwork(buildNetwork(generated.graph),{view})+'\n':
+    await write(flags['--out'],format==='html'?await present(generated.graph,flags['--view']||'summary'):
+      format==='svg'?renderNetwork(buildNetwork(generated.graph,{allowDraft:flags['--view']==='logic'}),{view})+'\n':
       json(format==='brief'?generated.graph.project:generated.graph));
     return 0;
   }
@@ -175,23 +176,35 @@ async function main(args){
   else if(command==='audit')result=auditNetwork(graph);
   else if(command==='summary'){
     const format=flags['--format']||'svg';
-    if(!['svg','json'].includes(format))throw usage('汇总格式须为 svg 或 json。');
-    const summary=buildSummary(graph);
-    result=format==='json'?summary:await renderSummary(summary);
+    if(!['svg','json','html'].includes(format))throw usage('汇总格式须为 svg、html 或 json。');
+    if(format==='html')result=await present(graph,'summary');
+    else{
+      const summary=buildSummary(graph,{allowDraft:true});
+      result=format==='json'?summary:await renderSummary(summary);
+    }
   }
   else if(command==='network'){
     const format=flags['--format']||'svg';
-    if(!['svg','json'].includes(format)||flags['--view']&&!['time','logic'].includes(flags['--view']))
-      throw usage('网络图格式须为 svg 或 json，视图须为 time 或 logic。');
-    const network=buildNetwork(flags['--unit']?unitGraph(graph,flags['--unit']):graph);
-    result=format==='json'?network:renderNetwork(network,{view:flags['--view']});
+    if(!['svg','json','html'].includes(format)||flags['--view']&&!['time','logic'].includes(flags['--view']))
+      throw usage('网络图格式须为 svg、html 或 json，视图须为 time 或 logic。');
+    const visible=flags['--unit']?unitGraph(graph,flags['--unit']):graph;
+    if(format==='html')result=await present(visible,flags['--view']||'logic',flags['--unit']);
+    else{
+      const network=buildNetwork(visible,{allowDraft:flags['--view']==='logic'});
+      result=format==='json'?network:renderNetwork(network,{view:flags['--view'],unit:flags['--unit']});
+    }
   }
   else {
     if(!flags['--patch']||flags['--patch']==='-')throw usage('edit 需要 --patch operations.json。');
     result=engine.edit(graph,await read(flags['--patch']));
   }
-  await write(flags['--out'],typeof result==='string'?result+'\n':json(result));
+  await write(flags['--out'],typeof result==='string'?(result.endsWith('\n')?result:result+'\n'):json(result));
   return command==='audit'&&result.status!=='checks-passed'?1:0;
+}
+
+async function present(graph,networkView,unit){
+  const {createPresentation,presentationHtml}=require('../src/presentation.cjs');
+  return presentationHtml(await createPresentation(graph,{networkView,unit}));
 }
 
 main(process.argv.slice(2)).then(code=>{process.exitCode=code;}).catch(error=>{

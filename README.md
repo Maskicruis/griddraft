@@ -4,6 +4,18 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 [下载最新版](https://github.com/Maskicruis/griddraft/releases/latest) · [查看示例时标图](https://github.com/Maskicruis/griddraft/releases/latest/download/GridDraft-Time-Scaled-Example.svg) · [维护与发布](docs/releases.md)
 
+## 三分钟演示网络图 · V0.6.4
+
+下载 [Windows 完整包](https://github.com/Maskicruis/griddraft/releases/download/v0.6.4/GridDraft-All-in-One-0.6.4-windows-x64.zip)，解压后双击 `GridDraft项目/GridDraft.exe`，按 **F6** 进入只读演示。也可以直接下载下面的 HTML，用浏览器离线打开。
+
+1. **看全场。** 打开 [27 台风机总览](https://github.com/Maskicruis/griddraft/releases/download/v0.6.4/GridDraft-Presentation-Windfarm.html)，沿箭头讲清楚风机、集电线路、升压站在何处汇合。
+2. **看单机。** 点击风机模块进入 WT01。24 道工序分行展示，每行沿用上一行的末尾事件编号。选「工期待填」检查缺项。按 **0** 看全图，按 **1** 回到阅读大小。
+3. **看关键线路。** 打开独立的 [34 天算例](https://github.com/Maskicruis/griddraft/releases/download/v0.6.4/GridDraft-Presentation-Critical.html)，筛选「关键工作」，用 **← / →** 逐项讲解，再切到时标图。34 天只适用于此算例，27 台风机示例仍有工期待填。
+
+![WT01 的 24 道工序按屏幕宽度分行，每道工序的名称在箭线上方，工期在下方](docs/reading-wind.png)
+
+[阅读与演示操作指南](docs/reading.md) · [关键线路演示截图](docs/reading-critical.png)
+
 ## 工作面与资源边界（V0.6.0）
 
 顶部“工作面比选”加入候选数量、共享人员与机械、材料初始量及到货批次、每道工序需求、转场、费用及工期上限。比较2/3等数量，查看受限工期、费用、资源峰值、分面排程和等待原因。结果不自动覆盖源技术网络；可保存约束到网络JSON并导出完整方案JSON。点击“27台演示”直接测试站、线、路共同参与的示例。
@@ -39,7 +51,7 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 可随时切换「双代号时标」「双代号结构」查看完整图。「计划智能体」也可查询模块分组、请求切换模块总览。CLI 的 `summary --format json` 提供分组、成员编号、分段和源节点/连线映射，便于第三方继续跳转。
 
-内置模块是可编辑的规划骨架。默认工期统一采用 1 天占位，图纸与导出的 SVG 会标明待估算数量。初稿先按单位工程并行、道路共同前置、全场受电条件汇合生成，未输入的资源、养护与验收时长、线路分段及分批并网安排需要按设计和施工组织补充。线路总长保留为项目资料，未据此推算工期。再次生成会建立新的初稿，细化结果可先另存为图文件。
+默认库按施工工序分解表收录 92 项工序，其中 80 项有工期，12 项保留待填写。缺少工期时可查看模块总览和双代号结构初稿，补齐后再计算工期、时差与关键线路。初稿按单位工程并行、道路共同前置、全场受电条件汇合生成。资源、线路分段及分批并网安排需要按设计和施工组织补充。线路总长仅作项目资料。再次生成会建立新的初稿，细化结果可先另存为图文件。
 
 模块按场地准备、基础、安装、电气与调试等常见工作组织。工程实际工序和条件需要逐项核实。[美国能源部风电建设工作介绍](https://www.energy.gov/cmei/systems/windexchange/large-community-wind-handbook)
 
@@ -55,7 +67,7 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 
 ## 时标图智能适配与流动箭线
 
-时标图在保持等比例时间轴的前提下，按并行工作、时间跨度和当前窗口选择比例；名称自动换行、参与占位，邻近事件错层。初次显示及窗口大小改变时自动调整；大图保持至少78%显示比例并允许滚动，避免为了塞进一屏而把文字缩得过小。「智能适配」重新计算，「实际大小」回到100%，「全图缩略」用于概览整张图。结构图同样保留完整名称，并按逻辑层级自动选取间距。
+时标图保持等比例时间轴，按并行工作、时间跨度和当前窗口选择间距。工序名默认 17 px，工期 16 px，长名称自动换行，邻近事件错层。编辑器打开双代号图时至少以 100% 显示，允许平移和滚动。「全图缩略」看全貌，「阅读大小」恢复可读比例。长串行结构图可以分行，带有分支的网络和时标图保持连续。
 
 时标图、结构图和模块总览支持「流动箭线」开关，沿依赖方向循环，遵循系统减少动态效果设置。动画不改变源工序、时间参数和关键线路，也不表示现场实际施工状态。导出SVG与事件JSON保持静态、可复核。交互效果参考[Archify 3.3.0](https://github.com/tt-a1i/archify/tree/v3.3.0)的连接流动和暂停原则，使用GridDraft自身的SVG实现。
 
@@ -75,9 +87,9 @@ GridDraft 是一款独立的施工进度网络图工具。桌面端和 CLI 从�
 5. 可通过对话导入项目/网络/Excel/资源JSON/工期TXT，检查Excel字段并生成网络，修改默认工期及恢复备份，设置资源并比选工作面，切换视图、定位、排版、保存、导出SVG、事件及比选JSON。项目文件夹内已列出的文件可直接引用；其他文件由本地选择器选择。API密钥在本地设置中输入。
 6. 从「设置 → 软件更新」检查并下载完整项目ZIP，保存工作后点击「安装并重启」。附件会同步维护，用户修改的TXT和配置保留。仅在新版窗口就绪后关闭旧窗口，启动未确认则恢复旧入口。「第三方插件」保留后续扩展入口。
 
-推荐下载 **GridDraft-All-in-One-0.6.3-windows-x64.zip**，完整解压后双击 `GridDraft项目/GridDraft.exe`。一个压缩包带齐桌面程序、运行依赖、工期TXT、配置、示例、说明，以及可直接使用的命令行工具与Node.js运行时；无需另装Node.js或下载其他程序附件。命令行入口为 `工具/命令行/griddraft.cmd`。API密钥由用户自行配置。Project ZIP用于较小的桌面目录包及程序内更新；单个桌面EXE首次启动也可创建桌面目录。详见 [项目安装与对话操作](docs/project-installation.md)。
+推荐下载 **GridDraft-All-in-One-0.6.4-windows-x64.zip**，完整解压后双击 `GridDraft项目/GridDraft.exe`。压缩包包含桌面程序、工期 TXT、配置、示例、说明、命令行工具与 Node.js 运行时。命令行入口为 `工具/命令行/griddraft.cmd`。模型 API 密钥由用户自行配置。Project ZIP 用于较小的桌面目录包及程序内更新。单个桌面 EXE 首次启动也可创建桌面目录。详见[项目安装与对话操作](docs/project-installation.md)。
 
-V0.6.2改进时标图与结构图的横纵比例。自动排版按画布、工序文字和事件密度选择比例，同一时刻的虚工作不再额外撑出空白行。切换图纸默认保持文字可读；「全图缩略」显示全貌，「智能适配」在当前图纸类型中恢复阅读大小。大项目也可切到模块总览或选择单位工程查看。
+可以向计划智能体发送「打开网络图演示」「恢复阅读大小」或「导出离线演示 HTML，文件名为进度汇报」。分享单个单位工程时，请先切到该单位再进入演示。
 
 桌面端嵌入 DeepSeek Harness 的官方代理循环和模型适配器，提供整图创建、结构编辑、分页查询、草稿撤销、试算和界面操作工具。查询覆盖当前整图，按需分页读取。同一软件进程中的会话会持续保留，点击「新对话」可重新开始。复杂图可以分轮构建和修改。运行时会向所配置的模型服务发送会话和相关计划数据。[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.3)
 
@@ -88,7 +100,9 @@ Windows CLI ZIP 解压后运行 griddraft.cmd，无需另装 Node.js。跨平台
 ```powershell
 .\griddraft.cmd validate .\examples\fuyu-demo.json
 .\griddraft.cmd project .\examples\project-brief.json --out initial-network.json
-.\griddraft.cmd project .\examples\project-info.csv --format svg --out initial-network.svg
+.\griddraft.cmd project .\examples\project-info.csv --format svg --view logic --out initial-network.svg
+.\griddraft.cmd project .\examples\project-brief.json --format html --out project.html
+.\griddraft.cmd network .\examples\fuyu-demo.json --format html --out critical.html
 .\griddraft.cmd network initial-network.json --unit WT01 --view logic --out wind-unit.svg
 .\griddraft.cmd summary initial-network.json --out module-summary.svg
 .\griddraft.cmd summary initial-network.json --format json --out module-summary.json

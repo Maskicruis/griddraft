@@ -131,8 +131,7 @@ $('templatePreview').onclick=()=>projectAction(async()=>{
   const brief=readProject(),type=intake.type;
   const result=await api.projectGenerate({...brief,name:'模块模板',units:[{type,count:1,prefix:projectPrefixes[type]}]});
   const unit=result.units[0].id;
-  const missing=result.graph.nodes.some(n=>n.kind!=='milestone'&&n.duration===undefined);
-  const drawing=await api.draw(result.graph,{networkView:missing?null:'logic',unit});
+  const drawing=await api.draw(result.graph,{networkView:'logic',unit});
   const svg=new DOMParser().parseFromString(drawing.svg,'image/svg+xml');
   if(svg.documentElement.localName!=='svg')throw Error('模块预览失败。');
   $('draftCanvas').replaceChildren(document.importNode(svg.documentElement,true));
@@ -155,17 +154,20 @@ function refreshProjectNotice(){
   scope.hidden=!units.length;
   scope.replaceChildren(new Option('全项目网络',''),...units.map(id=>new Option(id+' 单位工程',id)));
   scope.value=ui.unit??'';
-  const estimated=ui.graph.nodes.filter(node=>node.estimated&&(!ui.unit||node.unit===ui.unit)).length;
+  const scoped=ui.graph.nodes.filter(node=>!ui.unit||node.unit===ui.unit);
+  const missing=scoped.filter(node=>node.kind!=='milestone'&&node.duration===undefined).length;
+  const estimated=scoped.filter(node=>node.estimated&&node.duration!==undefined).length;
   const notice=$('projectNotice');
-  notice.hidden=!ui.graph.project&&!ui.unit&&!ui.summary;
+  notice.hidden=!ui.graph.project&&!ui.unit&&!ui.summary&&!missing;
   if(!notice.hidden){
     const project=ui.graph.project;
     const warnings=[];
     if(project?.foundation==='unknown')warnings.push('基础型式待确认');
     if(project?.lineMethod==='unknown')warnings.push('线路型式待确认');
     if(project?.units.some(unit=>unit.aggregate))warnings.push('总体模块划分待确认');
-    notice.textContent=(ui.summary?'重复模块已汇总；外部控制点分段保留，点击模块进入详细网络。':ui.unit?'单位工程内部网络，跨模块关系见全项目。':'模板初稿，按并行施工及全场受电汇合生成。')+
-      ' '+estimated+' 道工期为占位值。'+warnings.join('，');
+    notice.textContent=(ui.summary?'点击模块进入单位工程。':ui.unit?'单位工程内部网络，跨模块关系见全项目。':'')+
+      (project?'模板前置关系待核对。':'')+(missing?' '+missing+' 道工期待填写，未计算总工期与关键线路。':'')+
+      (estimated?' '+estimated+' 道工期为占位值。':'')+warnings.join('，');
     if(ui.unit&&ui.drill?.units.includes(ui.unit))notice.textContent+=' 当前重复组共 '+ui.drill.units.length+' 个实例，可通过单位工程下拉框切换。';
   }
 }

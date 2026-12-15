@@ -116,13 +116,14 @@ app.whenReady().then(async()=>{
   route('homeExport',async(graph,options={})=>{
     const kind=options.kind??'graph';let output;
     if(kind==='graph')output=JSON.stringify(engine.normalize(graph),null,2)+'\n';
+    else if(kind==='html')output=await draw(graph,{presentation:'html',networkView:options.view,unit:options.unit});
     else if(kind==='svg')output=(await draw(graph,{networkView:['time','logic','summary'].includes(options.view)?options.view:null,critical:options.critical===true,unit:options.unit})).svg;
     else if(kind==='events')output=JSON.stringify((await draw(graph,{networkView:'time',unit:options.unit})).network,null,2)+'\n';
     else if(kind==='xlsx'){const result=await exportModule.createScheduleWorkbook(graph,options);output=result.bytes;await rememberExport(options);}
     else if(kind==='comparison'){if(!lastComparison)throw Error('请先完成工作面比选。');output=JSON.stringify(lastComparison,null,2)+'\n';}
     else if(kind==='project-info'){if(!graph.project)throw Error('当前图没有项目概况和模板。');output=JSON.stringify(graph.project,null,2)+'\n';}
     else throw Error('导出类型不支持。');
-    const file=await projectHome.writeFile(kind,options.filename||({graph:'项目网络',svg:'网络图',events:'事件数据',comparison:'工作面比选','project-info':'项目概况',xlsx:'工程进度计划'}[kind]),output);if(kind==='graph')knownDocuments.add(path.resolve(file.path));return file;
+    const file=await projectHome.writeFile(kind,options.filename||({graph:'项目网络',html:'网络图演示',svg:'网络图',events:'事件数据',comparison:'工作面比选','project-info':'项目概况',xlsx:'工程进度计划'}[kind]),output);if(kind==='graph')knownDocuments.add(path.resolve(file.path));return file;
   });
   route('startupDocument',async()=>{
     const file=process.argv.find(a=>a.startsWith('--restore-document='))?.slice(19);if(!file)return null;
@@ -171,7 +172,7 @@ app.whenReady().then(async()=>{
   route('agentPreview',async(graph,id)=>{
     if(!agentSession||resetAgent)throw Error('请先生成网络图草稿。');
     const candidate=agentSession.preview(graph,id);
-    try{return await draw(candidate,{networkView:'time'});}
+    try{return await draw(candidate,{networkView:candidate.nodes.some(n=>n.kind!=='milestone'&&n.duration===undefined)?'auto':'time'});}
     catch(error){
       if(!['CYCLE','MISSING_DURATION','EMPTY_NETWORK'].includes(error.code))throw error;
       return draw(candidate,{});
@@ -297,6 +298,12 @@ app.whenReady().then(async()=>{
     await write(file,JSON.stringify(checked,null,2)+'\n');
     knownDocuments.add(path.resolve(file));
     return file;
+  });
+  route('presentationSave',async(graph,view,unit)=>{
+    const result=await dialog.showSaveDialog(window,{title:'导出离线演示',defaultPath:(unit||'项目')+'-网络图演示.html',filters:[{name:'HTML',extensions:['html']}]});
+    if(result.canceled)return false;
+    await write(result.filePath,await draw(graph,{presentation:'html',networkView:view,unit}));
+    return true;
   });
   route('svg',async(graph,view,unit)=>{
     const kind=['time','logic','summary'].includes(view)?view:null;

@@ -264,7 +264,7 @@ $('agentForm').onsubmit=async event=>{
     if(result.draft&&$('agentAutoApply').checked&&result.draft.issues.every(i=>i.code==='MISSING_DURATION')&&JSON.stringify(ui.graph)===stamp){
       await run(async()=>{
         await backupBeforeImport(result.actions);
-        const graph=await api.agentApply(ui.graph,result.draft.id);await display(graph,{change:true,fitView:true});showDraft(null,null);
+        const graph=await api.agentApply(ui.graph,result.draft.id);await displayAgentChange(graph,result.actions);showDraft(null,null);
         appendMessage('已自动应用 '+result.draft.changes.length+' 项可撤销修改。','tool');
         if(result.draft.issues.length)appendMessage('工序清单已生成，未填工期保留为空；补齐前不计算完整计划。','tool');
         await executeInterfaceActions(result.actions);
@@ -300,7 +300,7 @@ $('draftApply').onclick=()=>{
   run(async()=>{
     await backupBeforeImport(conversation.actions);
     const graph=await api.agentApply(ui.graph,conversation.draft.id);
-    await display(graph,{change:true,fitView:true});
+    await displayAgentChange(graph,conversation.actions);
     showDraft(null,null);
     appendMessage('网络图草稿已应用，可继续对话或使用撤销。','assistant');
     const actions=conversation.actions;
@@ -309,6 +309,12 @@ $('draftApply').onclick=()=>{
   });
 };
 
+async function displayAgentChange(graph,actions){
+  const replaced=!ui.graph.nodes.length||actions.some(a=>['adopt_file','clear_file'].includes(a.action))||
+    !graph.nodes.some(n=>ui.graph.nodes.some(existing=>n.id===existing.id));
+  if(replaced)ui.selected=null;
+  await display(graph,{change:true,fitView:true,...(replaced?{view:'auto',unit:null,timeline:false,workTable:false,critical:false}:{})});
+}
 async function executeInterfaceActions(actions){
   try{
   for(const action of actions){
@@ -331,7 +337,7 @@ async function executeInterfaceActions(actions){
             item.dataset.node===action.id||item.dataset.edge===action.id);
         }
         select(action.kind,action.id);
-        marker?.scrollIntoView({block:'center',inline:'center'});
+        locateSelection();
         break;
       }
       case 'layout':
@@ -343,9 +349,9 @@ async function executeInterfaceActions(actions){
       case 'save':if(await save(false,action.filename))appendMessage('保存操作已完成。','tool');else appendMessage('保存已取消。','tool');break;
       case 'save_as':await save(true,action.filename);break;
       case 'export_xlsx':{const options={...await api.xlsxSettings(),...action,title:action.title||ui.graph.project?.name||ui.graph.title};if(options.startDate||options.mode==='checklist'){const result=await exportScheduleDirect(options);appendMessage(result?'Excel文件已导出。':'已取消导出。','tool');}else{await openScheduleExport(options);appendMessage('请在本地导出窗口填写开工日期后导出。','tool');}break;}
-      case 'export_svg':case 'export_events':case 'export_comparison':case 'export_project_info':{
+      case 'export_html':case 'export_svg':case 'export_events':case 'export_comparison':case 'export_project_info':{
         const home=await ensureProjectHome();if(!home.ready)throw Error('请先创建项目文件夹。');
-        const kind={export_svg:'svg',export_events:'events',export_comparison:'comparison',export_project_info:'project-info'}[action.action];
+        const kind={export_html:'html',export_svg:'svg',export_events:'events',export_comparison:'comparison',export_project_info:'project-info'}[action.action];
         const result=await api.homeExport(ui.graph,{kind,filename:action.filename,view:ui.view==='flow'?'flow':ui.view,critical:ui.critical,unit:ui.unit});
         say('已导出：'+result.relative);appendMessage('已导出到项目文件夹：'+result.relative,'tool');break;
       }
@@ -367,12 +373,14 @@ async function executeInterfaceActions(actions){
       case 'install_update':await $('updateInstall').onclick();break;
       case 'open_project_folder':{const h=await ensureProjectHome();if(h.ready)await api.homeReveal();break;}
       case 'project_setup':await ensureProjectHome(true);break;
-      case 'zoom':ui.zoom=action.scale;frameZoom();break;
+      case 'zoom':zoomAt(action.scale);break;
       case 'fit':fit();break;
-      case 'actual_size':ui.zoom=1;frameZoom();break;
+      case 'readable':fit({readable:true});break;
+      case 'present':await present();break;
+      case 'actual_size':zoomAt(1);break;
       case 'motion':if(ui.motion!==action.enabled)$('flowMotion').onclick();break;
       case 'select_unit':ui.selected=null;await display(ui.graph,{unit:action.unit,view:action.unit&&ui.view==='summary'?'logic':ui.view,fitView:true});break;
-      case 'show_audit':if(!ui.network)await display(ui.graph,{view:'time',timeline:false,workTable:false});$('networkAudit').onclick();break;
+      case 'show_audit':if(!ui.network)await display(ui.graph,{view:'time',timeline:false,workTable:false});if(!ui.audit)throw Error('请先补齐工期并检查前置关系。');$('networkAudit').onclick();break;
       case 'show_reference':case 'show_demo':if(guard())await display(await api[action.action==='show_reference'?'reference':'demo'](),{fresh:true,critical:false,timeline:false,view:'time',workTable:false});break;
       case 'import_excel':await api.materialLoad('excel');await $('excelOpen').onclick();break;
       case 'import_durations':await api.materialLoad('duration');await $('planningOpen').onclick();document.querySelector('[data-planning-tab=durations]').click();break;
