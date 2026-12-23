@@ -26,7 +26,14 @@ dialog.gd-reader:not([open]){display:none}
 .gd-switch button:last-child{border-radius:0 7px 7px 0;margin-left:-1px}
 .gd-switch button[aria-pressed=true]{background:#155574;border-color:#155574;color:white}
 .gd-tools .gd-find{width:clamp(145px,16vw,270px);background:#f7fafc}
-.gd-scope{max-width:190px}
+.gd-scope,.gd-section{max-width:165px}
+.gd-section{color:#085c72}
+@media(max-width:1400px){
+  .gd-tools{gap:7px;padding:9px 15px}
+  .gd-tools .gd-find{width:160px}
+  .gd-tools .gd-scope,.gd-tools .gd-section{max-width:148px}
+  .gd-tools button,.gd-tools select{padding:7px 9px}
+}
 .gd-percent{text-align:center;width:65px;color:#32536a}
 .gd-switch .gd-minus,.gd-switch .gd-plus{border-radius:7px!important;font-size:18px;line-height:21px}
 .gd-space{flex:1}
@@ -41,6 +48,7 @@ dialog.gd-reader:not([open]){display:none}
 .gd-sheet [data-kind].gd-active path:first-of-type{stroke:#72ceda;opacity:.4;stroke-width:12}
 .gd-foot{padding:14px 22px;gap:19px;min-height:96px;background:white;border-top:1px solid var(--gd-rule)}
 .gd-pager button{font-size:26px;width:40px;line-height:24px}
+.gd-reader .gd-links{width:164px;font-weight:600;color:#096378;background:#f6fbfd}
 .gd-count{font-weight:600;min-width:66px;text-align:center}
 .gd-info{flex:1;min-width:0;padding-left:19px;border-left:1px solid var(--gd-rule)}
 .gd-name,.gd-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

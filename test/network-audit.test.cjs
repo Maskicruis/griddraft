@@ -8,7 +8,8 @@ const graph=require('../examples/engineering-reference.json');
 test('engineering audit covers diagram invariants and CLI exposes the same report',()=>{
   const report=auditNetwork(graph);
   assert.equal(report.status,'checks-passed');
-  assert.equal(report.checks.length,8);
+  assert.equal(report.checks.length,11);
+  assert.ok(report.drawing.ok);
   assert.equal(report.duration,14);
   assert.deepEqual(report.criticalActivities,['C','G','J']);
   const result=spawnSync(process.execPath,[require.resolve('../bin/griddraft.cjs'),'audit','-'],{input:JSON.stringify(graph),encoding:'utf8',windowsHide:true});

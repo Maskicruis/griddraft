@@ -77,7 +77,10 @@ function normalizeProject(input){
     check(validId(prefix),'工程编号前缀无效。');
     const lengthKm=unit.lengthKm??null;
     check(lengthKm===null||Number.isFinite(lengthKm)&&lengthKm>=0&&lengthKm<=100000,'线路或道路长度无效。');
+    if(unit.faceCount!=null)check(Number.isInteger(unit.faceCount)&&unit.faceCount>=1&&unit.faceCount<=unit.count,
+      types[unit.type]+'的展示工作面数须为 1 至 '+unit.count+' 的整数。');
     return {type:unit.type,count:unit.count,prefix,label:words(unit.label,60,types[unit.type]),
+      ...(unit.faceCount!=null?{faceCount:unit.faceCount}:{}),
       lengthKm,aggregate:unit.aggregate===true};
   });
   const foundation=input.foundation??'unknown',lineMethod=input.lineMethod??'unknown';

@@ -2,6 +2,7 @@
 
 const {normalize,cpm,GraphError}=require('./engine.cjs');
 const {types}=require('./project.cjs');
+const {faceRows,trades,rangeOf}=require('./face-view.cjs');
 const ELK=require('elkjs/lib/elk.bundled.js');
 const sort=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 const local=(id,unit)=>id.startsWith(unit+'.')?id.slice(unit.length+1):id;
@@ -28,7 +29,7 @@ function buildSummary(input,{allowDraft=false}={}){
     const internal=graph.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to));
     const boundary=graph.edges.filter(edge=>ids.has(edge.from)!==ids.has(edge.to));
     const signature=JSON.stringify({
-      nodes:sort(nodes.map(node=>[local(node.id,unit),label(node,unit),node.kind,node.duration,node.estimated??false,node.unitType])),
+      nodes:sort(nodes.map(node=>[local(node.id,unit),label(node,unit),node.kind,node.duration,node.estimated??false,node.unitType,node.durationBasis??null])),
       edges:sort(internal.map(edge=>[local(edge.from,unit),local(edge.to,unit),edge.lag,edge.label])),
       boundary:sort(boundary.map(edge=>ids.has(edge.from)?['out',local(edge.from,unit),edge.to,edge.lag,edge.label]:
         ['in',edge.from,local(edge.to,unit),edge.lag,edge.label]))
@@ -74,7 +75,7 @@ function buildSummary(input,{allowDraft=false}={}){
     for(const [index,stage] of stages.entries()){
       const keys=new Set(stage.map(node=>local(node.id,unit)));
       const sourceIds=item.units.flatMap(id=>units.get(id).filter(node=>keys.has(local(node.id,id))).map(node=>node.id));
-      const node=addNode({label:types[group.type]+' · '+item.units.length+' 个'+(item.units.length>1?'重复':'单位')+'模块',
+      const node=addNode({label:trades[group.type].name+(stages.length>1?' · '+(stage.length===1?label(stage[0],unit):'施工段 '+(index+1)):''),
         kind:'module',group:group.id,units:item.units,stage:index+1,stageCount:stages.length,
         stepCount:stage.length,first:label(stage[0],unit),last:label(stage.at(-1),unit)},sourceIds);
       group.stages.push(node.id);
@@ -96,13 +97,15 @@ function buildSummary(input,{allowDraft=false}={}){
   require('./aoa.cjs').ordered(nodes.map(n=>n.id),edges);
   return {version:1,kind:'module-summary',title:graph.title,...(draft?{draft:true,missing}:{duration:analysis.duration}),
     sourceNodeCount:graph.nodes.length,estimatedCount:graph.nodes.filter(n=>n.estimated).length,
-    repeatedGroups:groups.filter(group=>group.units.length>1).length,groups,nodes,edges};
+    repeatedGroups:groups.filter(group=>group.units.length>1).length,groups,nodes,edges,
+    faces:faceRows(graph,groups,units,timing,draft,nodes.length)};
 }
 
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const short=(text,n=23)=>[...text].slice(0,n).join('')+([...text].length>n?'…':'');
-async function renderSummary(summary,{animated=false,embedMotionStyle=true,present=false}={}){
+async function renderSummary(summary,{animated=false,embedMotionStyle=true,present=false,relations=false}={}){
   if(summary.kind!=='module-summary')throw new GraphError('INVALID_SUMMARY','需要模块汇总数据。');
+  if(!relations&&summary.faces?.length)return require('./face-overview.cjs').overview(summary,{present});
   const output=await new ELK().layout({id:'summary',layoutOptions:{'elk.algorithm':'layered','elk.direction':'DOWN',
     'elk.edgeRouting':'ORTHOGONAL','elk.spacing.nodeNode':'32','elk.layered.spacing.nodeNodeBetweenLayers':present?'38':'48','elk.randomSeed':'1'},
     children:summary.nodes.map(node=>({id:node.id,width:node.kind==='module'?312:250,height:node.kind==='module'?(present?96:124):(present?60:74)})),
@@ -111,8 +114,8 @@ async function renderSummary(summary,{animated=false,embedMotionStyle=true,prese
   const schedule=summary.draft?summary.missing+' 道工期待填 · 尚未计算关键线路':'源网络'+(summary.estimatedCount?'占位':'')+'工期 '+summary.duration+' 天';
   const crop=present?78:0,shownHeight=present?height-132:height;
   const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${shownHeight}" viewBox="0 ${crop} ${width} ${shownHeight}" role="img" font-family="Microsoft YaHei UI, Segoe UI, sans-serif">`,
-    `<title>${escape(summary.title)} — 重复模块汇总网络</title><rect width="${width}" height="${height}" fill="#fbfdff"/>`,
-    `<text x="22" y="34" font-size="22" font-weight="700" fill="#15314a">${escape(short(summary.title,29))} · 模块总览</text>`,
+    `<title>${escape(summary.title)} — 跨专业衔接</title><rect width="${width}" height="${height}" fill="#fbfdff"/>`,
+    `<text x="22" y="34" font-size="22" font-weight="700" fill="#15314a">${escape(short(summary.title,29))} · 跨专业衔接</text>`,
     `<text x="22" y="62" font-size="16" fill="#516a82">${summary.sourceNodeCount} 个源节点 → ${summary.nodes.length} 个汇总节点 · ${schedule} · ${summary.repeatedGroups} 组重复模块</text>`,
     '<defs><marker id="summaryArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#5283a6"/></marker></defs><g transform="translate(20 88)">'];
   if(animated&&embedMotionStyle)parts.push(require('./time-layout.cjs').motionStyle);
@@ -128,7 +131,7 @@ async function renderSummary(summary,{animated=false,embedMotionStyle=true,prese
   for(const item of output.children){
     const node=summary.nodes.find(row=>row.id===item.id),module=node.kind==='module';
     const color=node.critical?'#b94440':'#28749a';
-    const members=node.units.length?node.units[0]+(node.units.length>1?' … '+node.units.at(-1):''):'';
+    const members=rangeOf(node.units);
     parts.push(`<g ${module?`data-module="${node.id}" data-unit="${escape(node.units[0])}" role="link" tabindex="0" aria-label="进入 ${escape(members)}"`:`data-source="${escape(node.sourceIds[0])}"`} transform="translate(${item.x} ${item.y})" style="cursor:${module?'pointer':'default'}"><title>${escape(node.units.join('、')||node.label)}\n${escape(node.first??'')} → ${escape(node.last??'')}\n源节点：${escape(node.sourceIds.join('、'))}</title>`,
       `<rect width="${item.width}" height="${item.height}" rx="12" fill="${module?'#edf6fc':'#f5f8fb'}" stroke="${color}" stroke-width="1.6"/>`,
       `<text x="15" y="29" font-size="18" font-weight="700" fill="#16334f">${escape(short(node.label,module?14:11))}</text>`);

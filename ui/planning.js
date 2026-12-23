@@ -112,15 +112,60 @@ function renderPlanningDetails(){
   area.append(el('p','费用：人员机械 '+money(s.cost.resources.some(c=>c.cost===null)?null:s.cost.resources.reduce((n,c)=>n+c.cost,0))+'；材料 '+money(s.cost.materials.some(c=>c.cost===null)?null:s.cost.materials.reduce((n,c)=>n+c.cost,0))+'；项目管理 '+money(s.cost.overhead)+'；工作面 '+money(s.cost.faces),'aside-note'));
   const resource=el('table',null,'plan-result-table');const rh=resource.createTHead().insertRow();for(const label of ['资源','上限','实际峰值','占用率','计费'])rh.append(el('th',label));
   for(const r of s.utilization){const row=resource.createTBody().insertRow();for(const value of [r.label,r.capacity,r.peak,r.utilization===null?'—':Math.round(r.utilization*100)+'%',r.billing==='busy'?'实际占用':'全项目可用期'])row.insertCell().textContent=value;}area.append(resource);
+  area.append(el('h3','工作面与工序排程'));
+  if(!planning.demo){
+    const apply=button('将此分组用于工作面总览',()=>planningAction(async()=>{
+      const signature=g=>JSON.stringify([g.nodes.map(n=>[n.id,n.unit,n.unitType,n.label,n.kind,n.duration??0,n.estimated]),g.edges.map(e=>[e.from,e.to,e.lag,e.label])]);
+      if(signature(ui.graph)!==signature(planning.result.sourceGraph))throw Error('当前网络已变化，请重新比选。');
+      const workFaces={...ui.graph.workFaces,...Object.fromEntries(s.faces.flatMap(f=>f.units.map(id=>[id,f.face])))};
+      await display({...ui.graph,workFaces},{change:true,fold:true,view:'summary',unit:null,fitView:true,timeline:false,workTable:false});
+      $('planningDialog').close();
+      say('已按比选方案划分风机工作面。保存 JSON 可保留分组。');
+    }));
+    apply.id='applyFaceGroups';area.append(apply,el('p','仅更新风机分组。保留原工期和技术关系，资源排程另行导出。','aside-note'));
+  }
+  area.append(el('p','每组同工序只列一次。时间范围从最早开始到最晚完成，包含等待。展开工序可核对每台的日期与资源等待原因。','aside-note'));
   const board=el('div',null,'plan-gantt');
-  for(const f of s.faces){const group=el('details');group.open=s.faces.length<=3;group.append(el('summary','工作面 '+f.face+' · '+f.units.length+' 台 · D'+f.start+'—D'+f.finish));
-    for(const unit of f.units){const row=el('div',null,'plan-gantt-row');row.append(el('span',unit));const track=el('div',null,'plan-gantt-track');
-      for(const task of s.tasks.filter(t=>t.unit===unit)){const bar=el('span',null,'plan-gantt-bar');bar.style.left=(s.duration?100*task.start/s.duration:0)+'%';bar.style.width=(s.duration?100*task.duration/s.duration:0)+'%';bar.title=task.label+' · D'+task.start+'—D'+task.end+(task.reasons.length?' · 等待：'+task.reasons.join('、'):'');track.append(bar);}row.append(track);group.append(row);
-    }board.append(group);
-  }area.append(board,el('p','横向按全项目逻辑日等比例绘制；悬停色条查看工序、日期及人员/机械/供料等待原因。并网等释放点之后的工作仍保留在全项目排程中。','aside-note'));
-  const details=el('details');details.append(el('summary','全部工程的详细排程（含升压站、集电线路和道路）'));
-  const table=el('table',null,'plan-result-table');const head=table.createTHead().insertRow();for(const name of ['工序','开始','完成','资源等待','原因'])head.append(el('th',name));
-  const body=table.createTBody();for(const t of s.tasks){const row=body.insertRow();for(const value of [t.label,'D'+t.start,'D'+t.end,t.waitDays+'天',t.reasons.join('、')||'—'])row.insertCell().textContent=value;}details.append(table);area.append(details);
+  const byUnit=new Map();
+  for(const t of s.tasks){
+    if(!byUnit.has(t.unit))byUnit.set(t.unit,[]);
+    byUnit.get(t.unit).push(t);
+  }
+  const groups=s.displayGroups.slice();
+  if(byUnit.has(null))groups.push({label:'全场控制点与其他工作',units:[null],range:'',quantity:''});
+  for(const f of groups){
+    const group=el('details',null,'plan-face');group.open=board.childElementCount===0;
+    const units=f.units.map(u=>byUnit.get(u)||[]);
+    const rows=new Map();
+    for(const tasks of units)for(const t of tasks){
+      const code=t.unit&&t.id.startsWith(t.unit+'.')?t.id.slice(t.unit.length+1):t.id;
+      if(!rows.has(code))rows.set(code,[]);
+      rows.get(code).push(t);
+    }
+    const head=el('summary',f.label);
+    head.append(el('span',[f.range,f.quantity,rows.size+' 项'].filter(Boolean).join(' · ')));
+    group.append(head);
+    for(const tasks of rows.values()){
+      const t=tasks[0],name=t.unit&&t.label.startsWith(t.unit+' ')?t.label.slice(t.unit.length+1):t.label;
+      const start=Math.min(...tasks.map(t=>t.start)),end=Math.max(...tasks.map(t=>t.end));
+      const step=el('details',null,'plan-step'),line=el('summary',name);
+      line.append(el('span',t.duration+' 天'+(tasks.length>1?' × '+tasks.length:'')+'　D'+start+'–D'+end));
+      step.append(line);
+      for(const task of tasks.slice().sort((a,b)=>a.start-b.start)){
+        const row=el('div',null,'plan-gantt-row'),track=el('div',null,'plan-gantt-track');
+        const bar=el('span',null,'plan-gantt-bar');
+        bar.style.left=(s.duration?100*task.start/s.duration:0)+'%';
+        bar.style.width=(s.duration?100*task.duration/s.duration:0)+'%';bar.title=task.id;
+        track.append(bar);
+        row.append(el('span',task.unit||'全场'),track,el('span','D'+task.start+'–D'+task.end+' · 等待 '+task.waitDays+' 天'));
+        if(task.reasons.length)row.append(el('small',task.reasons.join('、')));
+        step.append(row);
+      }
+      group.append(step);
+    }
+    board.append(group);
+  }
+  area.append(board);
 }
 $('planningOpen').onclick=()=>planningAction(async()=>{
   if(!ui.graph)throw Error('请等待画布加载。');planning.demo=false;planning.graph=null;populateConstraints(ui.graph.planning?.config??blankConstraints());

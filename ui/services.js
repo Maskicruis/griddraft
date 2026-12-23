@@ -184,7 +184,7 @@ function resetConversation() {
 
 function updateAgentContext(){
   if(!ui.graph)return;
-  const names={time:'双代号时标',logic:'双代号结构',flow:'流程编辑',summary:'重复模块总览'};
+  const names={time:'双代号时标',logic:'双代号结构',flow:'流程编辑',summary:'工作面总览'};
   const selected=dataForSelection();
   $('agentContext').textContent=ui.graph.title+' · '+(ui.timeline?'时间轴':ui.workTable?'工作表':names[ui.view])+
     (selected?' · 选中 '+(selected.label||selected.id):'');

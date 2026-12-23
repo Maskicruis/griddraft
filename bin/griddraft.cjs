@@ -25,8 +25,8 @@ const help=`GridDraft ${version}
   griddraft duration-catalog <substation.xlsx> --out defaults.txt
   griddraft export-xlsx <input.json | -> [--mode plan|checklist] [--start YYYY-MM-DD] [--calendar continuous|weekdays] [--title name] --out plan.xlsx
   griddraft edit <input.json | -> --patch operations.json [--out file]
-  griddraft network <input.json | -> [--format svg|json|html] [--view time|logic] [--unit WT01] [--out file]
-  griddraft summary <input.json | -> [--format svg|json|html] [--out file]
+  griddraft network <input.json | -> [--format svg|json|html] [--view time|logic] [--unit WT01 | --fold] [--out file]
+  griddraft summary <input.json | -> [--format svg|json|html] [--relations] [--out file]
   griddraft import <plan.xlsx> [--sheet name] [--format report|graph] [--out file]
   griddraft project <description.txt|table.csv|brief.json|-> [--defaults defaults.txt] [--format graph|brief|svg|html] [--view time|logic] [--out file]
   griddraft batch <directory> --out <directory> [--format svg|layout|cpm|network] [--view time|logic] [--critical]
@@ -43,7 +43,7 @@ function parse(args,allowed){
     const a=args[i];
     if(!a.startsWith('--')){pos.push(a);continue;}
     if(!allowed.includes(a)||Object.hasOwn(flags,a))throw usage('不支持或重复的选项 '+a);
-    if(a==='--critical'){flags[a]=true;continue;}
+    if(['--critical','--fold','--relations'].includes(a)){flags[a]=true;continue;}
     if(!args[i+1]||args[i+1].startsWith('--'))throw usage(a+' 需要参数。');
     flags[a]=args[++i];
   }
@@ -116,7 +116,7 @@ async function main(args){
   if(!command||command==='--help'||command==='help'){process.stdout.write(help);return 0;}
   if(command==='--version'){process.stdout.write(version+'\n');return 0;}
   const choices={validate:[],layout:['--direction','--out'],render:['--critical','--out'],
-    cpm:['--out'],audit:['--out'],plan:['--constraints','--out'],durations:['--graph','--out'],'duration-catalog':['--out'],'export-xlsx':['--mode','--start','--calendar','--title','--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--out'],network:['--format','--view','--unit','--out'],project:['--defaults','--format','--view','--out'],batch:['--out','--format','--critical','--view']};
+    cpm:['--out'],audit:['--out'],plan:['--constraints','--out'],durations:['--graph','--out'],'duration-catalog':['--out'],'export-xlsx':['--mode','--start','--calendar','--title','--out'],edit:['--patch','--out'],import:['--sheet','--format','--out'],summary:['--format','--relations','--out'],network:['--format','--view','--unit','--fold','--out'],project:['--defaults','--format','--view','--out'],batch:['--out','--format','--critical','--view']};
   if(!Object.hasOwn(choices,command))throw usage('未知命令 '+command);
   const {input,flags}=parse(args,choices[command]);
   if(command==='batch')return batch(input,flags);
@@ -177,20 +177,23 @@ async function main(args){
   else if(command==='summary'){
     const format=flags['--format']||'svg';
     if(!['svg','json','html'].includes(format))throw usage('汇总格式须为 svg、html 或 json。');
+    if(flags['--relations']&&format!=='svg')throw usage('--relations 仅用于跨专业衔接 SVG。');
     if(format==='html')result=await present(graph,'summary');
     else{
       const summary=buildSummary(graph,{allowDraft:true});
-      result=format==='json'?summary:await renderSummary(summary);
+      result=format==='json'?summary:await renderSummary(summary,{relations:flags['--relations']});
     }
   }
   else if(command==='network'){
     const format=flags['--format']||'svg';
     if(!['svg','json','html'].includes(format)||flags['--view']&&!['time','logic'].includes(flags['--view']))
       throw usage('网络图格式须为 svg、html 或 json，视图须为 time 或 logic。');
+    if(flags['--fold']&&(format!=='svg'||flags['--unit']))throw usage('--fold 仅用于全项目 SVG。HTML 可在图中切换，事件 JSON 保留完整编号。');
     const visible=flags['--unit']?unitGraph(graph,flags['--unit']):graph;
     if(format==='html')result=await present(visible,flags['--view']||'logic',flags['--unit']);
     else{
-      const network=buildNetwork(visible,{allowDraft:flags['--view']==='logic'});
+      const source=buildNetwork(visible,{allowDraft:flags['--view']==='logic'});
+      const network=flags['--fold']?require('../src/face-view.cjs').makeFaceNetwork(visible,buildSummary(visible,{allowDraft:true}))??source:source;
       result=format==='json'?network:renderNetwork(network,{view:flags['--view'],unit:flags['--unit']});
     }
   }
@@ -199,7 +202,7 @@ async function main(args){
     result=engine.edit(graph,await read(flags['--patch']));
   }
   await write(flags['--out'],typeof result==='string'?(result.endsWith('\n')?result:result+'\n'):json(result));
-  return command==='audit'&&result.status!=='checks-passed'?1:0;
+  return command==='audit'&&(result.status==='issues-found'||result.drawing?.ok===false)?1:0;
 }
 
 async function present(graph,networkView,unit){

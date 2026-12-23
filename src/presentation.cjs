@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {normalize}=require('./engine.cjs');
 const {buildSummary,renderSummary}=require('./summary.cjs');
+const {makeFaceNetwork}=require('./face-view.cjs');
 const {buildNetwork,renderNetwork}=require('./aoa.cjs');
 const {unitGraph,types}=require('./project.cjs');
 
@@ -11,32 +12,40 @@ const {unitGraph,types}=require('./project.cjs');
 async function createPresentation(input,{networkView='logic',unit}={}){
   const graph=normalize(input),pages=[];
   const units=new Map(graph.nodes.filter(n=>n.unit).map(n=>[n.unit,n.unitType]));
+  let summary;
   if(!unit&&units.size&&(units.size>1||networkView==='summary')){
-    const summary=buildSummary(graph,{allowDraft:true});
-    pages.push({name:'模块总览',summary:true,missing:summary.missing,duration:summary.duration,
+    summary=buildSummary(graph,{allowDraft:true});
+    pages.push({name:'工作面总览',summary:true,missing:summary.missing,duration:summary.duration,
       estimated:summary.estimatedCount,svg:await renderSummary(summary,{present:true}),
-      items:summary.nodes.filter(n=>n.kind==='module').map(n=>({
-        id:n.id,unit:n.units[0],name:n.label,range:n.units[0]+(n.units.length>1?' – '+n.units.at(-1):''),
-        info:n.first+(n.first===n.last?'':' → '+n.last),
-        target:n.sourceIds.find(id=>graph.nodes.find(t=>t.id===id)?.kind!=='milestone')||n.sourceIds[0]
+      items:summary.faces.map(n=>({
+        id:n.id,unit:n.units[0],members:n.units,name:n.label,range:n.range,
+        info:n.quantity+' · '+n.stepCount+' 道工序'+(n.units.length>1?'，共用工序只列一次':''),
+        target:n.first
       }))});
   }
   const primary=pages.length;
-  function diagram(source,scope){
-    const network=buildNetwork(source,{allowDraft:true});
+  function diagram(source,scope,network=buildNetwork(source,{allowDraft:true})){
+    const face=summary?.faces.find(f=>f.units.includes(scope));
+    const representatives=new Map(network.faces?.map(f=>[f.units[0],f]));
     const items=network.arrows.filter(a=>a.activityId).sort((a,b)=>
+      (representatives.get(a.unit)?.face??0)-(representatives.get(b.unit)?.face??0)||
+      (network.faces?(a.unit||'').localeCompare(b.unit||''):0)||
       (a.earlyStart??0)-(b.earlyStart??0)||a.from-b.from||a.to-b.to)
-      .map(a=>({id:a.activityId,name:a.label,from:a.from,to:a.to,days:a.duration,
+      .map(a=>({id:a.activityId,name:a.label,from:a.from,to:a.to,days:a.duration,stage:a.stage,unit:a.unit,
         critical:a.critical,es:a.earlyStart,ef:a.earlyFinish,tf:a.totalFloat}));
     const page={name:scope?scope+' · '+types[units.get(scope)]:'全项目网络',unit:scope,items,
-      duration:network.duration,estimated:network.estimatedCount,missing:network.missing,
+      ...(face?{face:face.label,range:face.range,members:face.units}:{}),
+      duration:network.duration,estimated:network.estimatedCount,missing:network.originalMissing??network.missing,
       markers:network.events.flatMap(e=>e.milestones.map(m=>({...m,event:e.id}))),
-      svg:renderNetwork(network,{unit:scope,view:'logic',present:true,viewport:{width:1392,height:680}})};
+      svg:renderNetwork(network,{unit:scope,view:'logic',present:true,viewport:{width:1240,height:680}})};
     if(!network.draft)page.time=renderNetwork(network,{unit:scope,view:'time',present:true,viewport:{width:1320,height:680}});
-    pages.push(page);
+    return page;
   }
-  diagram(graph,unit);
-  if(!unit&&primary)for(const key of units.keys())diagram(unitGraph(graph,key),key);
+  const full=diagram(graph,unit);
+  const compact=summary&&makeFaceNetwork(graph,summary);
+  if(compact)full.compact=diagram(graph,null,compact);
+  pages.push(full);
+  if(!unit&&primary)for(const key of units.keys())pages.push(diagram(unitGraph(graph,key),key));
   return {title:graph.title,initial:networkView==='summary'?0:primary,timed:networkView==='time',pages};
 }
 

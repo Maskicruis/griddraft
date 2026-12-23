@@ -38,12 +38,16 @@ async function distribution({version,executable,launcher,sourceRoot}){
     ['说明/使用说明.md',path.join(sourceRoot,'docs/project-installation.md'),'managed'],['说明/资源与工期说明.md',path.join(sourceRoot,'docs/resource-planning.md'),'managed'],
     ['说明/Excel导出与默认工期.md',path.join(sourceRoot,'docs/excel-schedule-export.md'),'managed'],
     ['说明/网络图阅读与演示.md',path.join(sourceRoot,'docs/reading.md'),'managed'],
+    ['说明/制图与校核.md',path.join(sourceRoot,'docs/engineering-network-rules.md'),'managed'],
     ['说明/LICENSE.txt',path.join(sourceRoot,'LICENSE'),'managed']];
   const entries=new Map(),files=[];
   for(const [relative,file,policy] of definitions){const bytes=file?await fs.readFile(file):Buffer.from(blankDurationText());entries.set(relative,bytes);files.push({path:relative,policy,size:bytes.length,sha256:sha(bytes)});}
   const {createPresentation,presentationHtml}=require('./presentation.cjs');
   const project=require('./project.cjs').generateProject(require('../examples/project-brief.json')).graph;
-  for(const [relative,graph,networkView] of [['示例/01-风场模块与工序.html',project,'summary'],['示例/02-关键工作与时标.html',require('../examples/fuyu-demo.json'),'logic']]){
+  const plan='示例/01-风场模块与工序.json',source=Buffer.from(JSON.stringify(project,null,2)+'\n');
+  entries.set(plan,source);files.push({path:plan,policy:'managed',size:source.length,sha256:sha(source)});
+  for(const [relative,graph,networkView] of [['示例/01-风场模块与工序.html',project,'summary'],['示例/02-关键工作与时标.html',require('../examples/fuyu-demo.json'),'time'],
+    ['示例/03-14天工程校核.html',require('../examples/engineering-reference.json'),'time']]){
     const bytes=Buffer.from(presentationHtml(await createPresentation(graph,{networkView})));
     entries.set(relative,bytes);files.push({path:relative,policy:'managed',size:bytes.length,sha256:sha(bytes)});
   }

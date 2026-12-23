@@ -1,6 +1,36 @@
 'use strict';
 
 const { normalize, cpm, GraphError } = require('./engine.cjs');
+const stages = new Map(require('../data/workflow-defaults.json').records.map(row=>[row.key,row]));
+
+// Only use a named work section if a catalog row or its saved source matches.
+// An imported ID that happens to look like P01 is insufficient.
+function section(task) {
+  if(!task?.unit)return {};
+  const key=task.unitType+'.'+task.id.slice(task.unit.length+1);
+  const row=stages.get(key);
+  const stage=row&&(task.durationBasis?.key===key||task.label===task.unit+' '+row.label)
+    ? row.stage.replace(/^[一二三四五六七八九十]+、/,'') : undefined;
+  return {unit:task.unit,...(stage?{stage}:{})};
+}
+
+// Eliminate only a zero-lag constraint already implied by another predecessor.
+// This is valid even for drafts: all supported durations and lags are nonnegative.
+// Never change the input edges, or remove a positive lag.
+function reducePredecessors(tasks,incoming){
+  const parents=new Map();
+  let redundant=0;
+  for(const id of tasks){
+    const links=incoming.get(id),ancestors=new Set();
+    for(const key of links.keys())for(const older of parents.get(key))ancestors.add(older);
+    for(const [key,lag] of links){
+      if(!lag&&ancestors.has(key)){links.delete(key);redundant++;}
+      ancestors.add(key);
+    }
+    parents.set(id,ancestors);
+  }
+  return redundant;
+}
 
 function ordered(events, arrows, rank) {
   const next = new Map(events.map(id => [id, []]));
@@ -38,6 +68,7 @@ function buildNetwork(input,{allowDraft=false}={}) {
     targets.set(e.from, Math.max(targets.get(e.from) ?? 0, e.lag));
   }
   const { result: tasks, next: successors } = ordered([...byId.keys()],graph.edges);
+  const redundantLinks=reducePredecessors(tasks,incoming);
   const events = [0], markers = new Map(), arrows = [];
   const starts = new Map(), ends = new Map(), junctions = new Map();
   const createEvent = () => { events.push(events.length); return events.at(-1); };
@@ -129,9 +160,9 @@ function buildNetwork(input,{allowDraft=false}={}) {
     const numbered=ordered(events,arrows,id=>layer.get(id)).result;
     const number=new Map(numbered.map((id,i)=>[id,i+1]));
     return {version:1,kind:'activity-on-arrow',title:graph.title,draft:true,missing,
-      start:number.get(0),finish:number.get(finish),compactedJunctions:compacted,
+      start:number.get(0),finish:number.get(finish),compactedJunctions:compacted,redundantLinks,
       events:numbered.map(id=>({id:number.get(id),layer:layer.get(id),milestones:markers.get(id)||[]})),
-      arrows:arrows.map((arrow,i)=>({...arrow,id:'A'+(i+1),from:number.get(arrow.from),to:number.get(arrow.to)}))};
+      arrows:arrows.map((arrow,i)=>({...arrow,...section(byId.get(arrow.activityId)),id:'A'+(i+1),from:number.get(arrow.from),to:number.get(arrow.to)}))};
   }
   const total = es.get(finish);
   for (const event of topology.slice().reverse()) {
@@ -154,7 +185,7 @@ function buildNetwork(input,{allowDraft=false}={}) {
     if(expected&&(expected.es!==earlyStart||expected.ef!==earlyFinish||expected.tf!==totalFloat))
       throw new GraphError('NETWORK_MISMATCH','工作 '+activityId+' 的时间参数在转换后不一致。');
     return { id:'A'+(i+1),from:number.get(from),to:number.get(to),kind,label,duration,
-      ...(activityId?{activityId}:{}),earlyStart,earlyFinish,totalFloat,
+      ...(activityId?{activityId,...section(byId.get(activityId))}:{}),earlyStart,earlyFinish,totalFloat,
       freeFloat:es.get(to)-earlyFinish,...(expected?{sourceFreeFloat:expected.ff}:{}),gapAtHead:es.get(to)-earlyFinish,
       critical:totalFloat===0 };
   });
@@ -162,7 +193,7 @@ function buildNetwork(input,{allowDraft=false}={}) {
     if (byId.get(id).kind==='milestone' && timetable.get(id).es!==es.get(event))
       throw new GraphError('NETWORK_MISMATCH','里程碑 '+id+' 的时间参数在转换后不一致。');
   }
-  return {version:1,kind:'activity-on-arrow',title:graph.title,duration:total,start:number.get(0),finish:number.get(finish),compactedJunctions:compacted,
+  return {version:1,kind:'activity-on-arrow',title:graph.title,duration:total,start:number.get(0),finish:number.get(finish),compactedJunctions:compacted,redundantLinks,
     ...(graph.nodes.some(node=>node.estimated)?{estimatedCount:graph.nodes.filter(node=>node.estimated).length}:{}),
     events:numbered.map(id=>({id:number.get(id),early:es.get(id),late:ls.get(id),layer:layer.get(id),milestones:markers.get(id)||[]})),
     arrows:outputArrows};

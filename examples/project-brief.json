@@ -6,7 +6,7 @@
   "foundation": "pile",
   "lineMethod": "unknown",
   "units": [
-    {"type": "wind", "count": 27, "prefix": "WT"},
+    {"type": "wind", "count": 27, "prefix": "WT", "faceCount": 3},
     {"type": "substation", "count": 1, "prefix": "SS"},
     {"type": "collector", "count": 1, "prefix": "CL", "lengthKm": 300, "aggregate": true}
   ]

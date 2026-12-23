@@ -57,7 +57,17 @@ function normalize(input) {
       ...(e.points?{points:e.points.map(p=>({x:p.x,y:p.y}))}:{})};
   });
   requireValue(new Set(edges.map(e=>e.id)).size === edges.length,'存在重复连线编号。');
+  let workFaces;
+  if(input.workFaces!==undefined){
+    requireValue(object(input.workFaces)&&Object.keys(input.workFaces).length<=1000,'工作面分组无效。');
+    const assignments=Object.entries(input.workFaces);
+    for(const [id,face] of assignments)
+      requireValue(idOf(id)&&Number.isInteger(face)&&face>=1&&face<=1000,'工作面编号必须为正整数。');
+    const units=new Set(nodes.map(n=>n.unit));
+    workFaces=Object.fromEntries(assignments.filter(([id])=>units.has(id)));
+  }
   return {version:1,title:input.title.trim(),direction:input.direction ?? 'RIGHT',nodes,edges,
+    ...(workFaces?{workFaces}:{}),
     ...(input.project?{project:normalizeProject(input.project)}:{}),
     ...(input.importSource?{importSource:require('./excel.cjs').normalizeSource(input.importSource)}:{}),
     ...(input.planning?{planning:require('./planner.cjs').normalizePlanning(input.planning)}:{})};

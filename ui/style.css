@@ -65,6 +65,31 @@ dialog label{display:grid;gap:5px;margin-top:10px;font-size:13px}dialog .actions
 .time-row.selected{background:#e3f4fc}
 .time-track{position:relative;height:18px;margin-right:16px}
 .time-axis{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted)}
+.time-axis span{position:absolute}
+main.network-board.no-props{grid-template-columns:225px minmax(0,1fr)}
+main.network-board.no-props .properties,main.network-board.wide-sheet>aside{display:none}
+main.network-board.wide-sheet{grid-template-columns:minmax(0,1fr)}
+main.network-board .toolbar{gap:5px;padding:7px 9px}
+main.network-board .toolbar button,main.network-board .toolbar select{font-size:13px;padding:6px 8px}
+main.network-board #sectionScope{max-width:145px}
+main.network-board .toolbar .view-switch button[aria-pressed=true]{background:#154c69;color:white}
+main.network-board .toolbar .audit-warn{background:#fff7e7;color:#8b4d00;border-color:#daa24b}
+main.network-board #canvas{background:#e6eff5}
+main.network-board #stage{margin:12px auto;background:white;box-shadow:0 2px 6px #26486116}
+main.network-board .work-item{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 6px;font-size:13px;padding:8px 7px;margin:0 0 2px;border-radius:5px}
+.work-item small{font-size:11px;grid-column:1/-1;letter-spacing:.1px}
+.work-item b{color:#2a5269;font-weight:600;font-size:12px;text-align:right}
+.work-item.critical-item{border-left:3px solid #cd484d;color:#ac202b}
+.work-item.critical-item b,.work-item.critical-item small{color:#ac202b}
+.work-item b.unfilled{color:#985200}
+#stage [data-label-for].selected rect{visibility:visible}
+#stage [data-label-for].selected text{stroke:none}
+#closeProps{font-size:12px;padding:4px 10px}
+.audit-body h3{border-top:1px solid #d5e1ed;padding-top:12px;margin:14px 0 6px;color:#19324d}
+.audit-body p{margin:.35em 0}.sheet-pass{color:#16674c}
+.audit-body .audit-links{max-height:115px;display:flex;flex-wrap:wrap;gap:6px;overflow:auto}
+.audit-body button{padding:4px 7px;margin-left:4px;white-space:normal;color:#075c80}
+@media(max-width:1180px){main.network-board.no-props{grid-template-columns:190px minmax(0,1fr)}}
 .time-bar{position:absolute;height:10px;border-radius:3px;top:4px;background:#388fb1;min-width:4px}
 .time-bar.hot{background:#ba534e}.time-bar.marker{width:9px!important;transform:rotate(45deg);border-radius:0}
 @media(max-width:1140px){main{grid-template-columns:176px minmax(0,1fr) 208px}.masthead{grid-template-columns:176px 1fr auto}}
@@ -117,3 +142,19 @@ dialog label{display:grid;gap:5px;margin-top:10px;font-size:13px}dialog .actions
 
 .planning-dialog{position:fixed;inset:3vh 1.5vw;margin:auto;box-shadow:0 20px 90px #14283c55}
 @media(min-width:1100px){body:has(#agentDialog[open]) .planning-dialog{left:12px;right:466px;width:auto;margin:0}body:has(#agentDialog[open]) .planning-layout{grid-template-columns:minmax(280px,38%) minmax(0,1fr)}}
+#properties .gd-links{width:100%;color:#075a75;background:#f6fbfd}
+#faceMember{max-width:100%;width:100%;margin-bottom:8px}
+[data-face-overview] [data-module]{cursor:pointer}
+[data-face-overview] [data-module]:is(:hover,:focus-visible) rect:first-of-type{fill:#d9f3f5;stroke:#008393;stroke-width:1.5}
+.plan-gantt{padding:0;overflow:hidden}
+.plan-gantt details+details{padding-top:0;margin-top:0}
+.plan-gantt summary{padding:10px 12px;font-size:13px;margin:0;line-height:1.65;overflow-wrap:anywhere}
+.plan-gantt summary::after{content:'';display:table;clear:both}
+.plan-gantt summary span{float:right;margin-left:8px;font-size:12px;color:#36586a;font-weight:500;font-variant-numeric:tabular-nums}
+.plan-face>summary{background:#eaf2f7;color:#144468}
+.plan-step>summary{padding-left:24px;font-weight:500}
+.plan-step[open]>summary,.plan-gantt summary:hover{color:#006779;background:#e5f7f8}
+.plan-step[open]{padding-bottom:6px}
+.plan-step .plan-gantt-row{grid-template-columns:minmax(50px,auto) 1fr auto;margin:3px 12px 0 34px;font-size:12px;color:#30516a;overflow-wrap:anywhere}
+.plan-gantt-row small{grid-column:2/-1;color:#885107;font-size:12px}
+.plan-gantt-row:nth-child(even) .plan-gantt-bar{background:#0f8a76}

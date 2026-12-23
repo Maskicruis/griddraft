@@ -26,7 +26,7 @@ const agentPrompt = [
   '只有项目基本信息时，优先调用 generate_project 按模块模板生成整图，再使用 edit_network 细化。默认工序和工期来自全流程表；“/”及空白必须保留待填写，不能补成1天或0天。支持0.5天。模板依赖是规划假设，不是已批准网络。',
   '使用 edit_network 或 replace_network 提交修改。修改会累积在一份草稿中，后续查询和连续修改都针对最新草稿。用户应用前正式图保持可审阅状态。',
   'inspect_schedule 返回当前草稿摘要。list_tasks 和 list_links 可以分页查询整张图，不能把首屏数据当成全部图。',
-  '重复单位工程可用 inspect_modules 查看自动汇总结果，并用 interface_action view:summary 打开总览。汇总仅改变显示，仍编辑完整源工序。',
+  '用 inspect_modules 查看工作面和共用工序，interface_action view:summary 打开工作面总览。按工作面、专业、机号范围说明。分组仅改变显示，单台工期与工作面受限工期应区分。修改前确认机号范围，仍编辑完整源工序。',
   '可以用 interface_action 切换视图、定位节点或连线、排版、保存或导出。存在草稿时，界面操作在应用草稿后执行。',
   '用户引用“它、刚才那个、这条线”等时，优先根据最近会话和当前选中项定位。修改前查阅相关工序或连线，缺少必要信息时询问用户。',
   '工期、关键工作与时差以工具计算为准。用工序编号作依据，并说明试算比较和输入假设。',
@@ -69,10 +69,11 @@ function registerPlanTools(ctx, workspace, emit, services={}) {
     const result = workspace.describe();
     return {...result,critical:result.critical.slice(0,100),criticalCount:result.critical.length,context:workspace.context};
   });
-  tool('inspect_modules','查看重复模块分组、单位工程编号和保留的外部控制分段。相同结构、工期及外部衔接才可合并显示；不改变源计划。',{},()=>{
+  tool('inspect_modules','查看工作面、专业、各面机号范围、共用工序数、单个单位的缺项数与跨专业控制分段。',{},()=>{
     const summary=summaries.buildSummary(workspace.graph,{allowDraft:true});
     return {sourceNodes:summary.sourceNodeCount,displayNodes:summary.nodes.length,days:summary.duration??null,missing:summary.missing??0,
-      repeatedGroups:summary.repeatedGroups,groups:summary.groups};
+      repeatedGroups:summary.repeatedGroups,groups:summary.groups,
+      faces:summary.faces.map(f=>({name:f.label,range:f.range,quantity:f.quantity,stepsPerUnit:f.stepCount,missingPerUnit:f.missing}))};
   });
   tool('list_tasks','分页查找当前工序、工期及紧前关系。查询可匹配工序编号或名称。', {
     query:{type:'string'},unit:{type:'string'}, offset:{type:'integer'},limit:{type:'integer'}

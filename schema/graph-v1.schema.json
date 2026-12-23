@@ -60,6 +60,12 @@
       ],
       "description": "Validated Excel source rows and column mapping retained with the graph."
     },
+    "workFaces": {
+      "type": "object",
+      "description": "Optional unit-to-face display assignment. Face numbers are local to a discipline.",
+      "maxProperties": 1000,
+      "additionalProperties": {"type":"integer","minimum":1,"maximum":1000}
+    },
     "planning": {
       "type": "object",
       "required": [

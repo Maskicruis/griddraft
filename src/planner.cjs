@@ -177,6 +177,7 @@ function comparePlans(input,raw){
     return config.objective==='cost'&&ac!==null&&bc!==null?(ac<bc-EPS||Math.abs(ac-bc)<EPS&&a.duration<b.duration):a.duration<b.duration||a.duration===b.duration&&ac!==null&&bc!==null&&ac<bc;
   };
   const scenarios=[];
+  const {groups,duration}=require('./summary.cjs').buildSummary(graph);
   for(const count of config.faces){
     let best=null;const attempts=[];
     for(const [method,priority] of [['balanced','critical'],['round-robin','critical'],['contiguous','shortest']]){
@@ -185,12 +186,13 @@ function comparePlans(input,raw){
         if(result.feasible&&better(result,best))best={...result,method,priority};
       }catch(error){if(error.code!=='RESOURCE_PLANNING')throw error;attempts.push({method,priority,feasible:false,error:error.message});}
     }
+    if(best)best.displayGroups=require('./face-view.cjs').scenarioRows(graph,groups,best.faces);
     scenarios.push(best?{...best,id:'faces-'+count,faceCount:count,attempts}:{id:'faces-'+count,faceCount:count,feasible:false,attempts,error:attempts[0]?.error});
   }
   for(const a of scenarios)a.pareto=a.feasible&&a.costComplete&&!scenarios.some(b=>b!==a&&b.feasible&&b.costComplete&&b.duration<=a.duration&&b.cost.total<=a.cost.total&&(b.duration<a.duration||b.cost.total<a.cost.total));
   let recommendation=null;
   if(config.objective!=='cost'||!missingRates.length)for(const scenario of scenarios.filter(s=>s.feasible&&s.withinBounds))if(better(scenario,recommendation))recommendation=scenario;
-  return {version:1,kind:'resource-plan-comparison',title:graph.title,sourceGraph:graph,logicalDuration:engine.cpm(graph).duration,windUnits:units.length,config,
+  return {version:1,kind:'resource-plan-comparison',title:graph.title,sourceGraph:graph,logicalDuration:duration,windUnits:units.length,config,
     scenarios,recommended:recommendation?.id??null,optimality:'best-found',estimated:estimated.length,
     notes:['推荐仅针对所列工作面数量及3种分组/排序策略的已搜索方案，不是全局最优证明。','工作面从入口占用至释放工序；各面内机组串行，人员和机械在全项目共享，材料在任务开始时扣减。','按连续逻辑日、固定工期、不可中断工序计算；不据人手数量自动压缩养护等技术持续时间。',
       ...(estimated.length?['演示模式包含占位或示例工期，结果不能作为项目正式推荐。']:[]),

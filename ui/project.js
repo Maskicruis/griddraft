@@ -29,11 +29,16 @@ function renderGroups(groups){
       toggle.type='checkbox';toggle.name='aggregate';toggle.checked=group.aggregate===true;
       label.prepend(toggle);type.append(label);
     }
-    for(const [name,value,kind] of [['count',group.count,'number'],['prefix',group.prefix??projectPrefixes[group.type],'text'],['lengthKm',group.lengthKm??'','number']]){
+    for(const [name,value,kind] of [['count',group.count,'number'],['prefix',group.prefix??projectPrefixes[group.type],'text'],['lengthKm',group.lengthKm??'','number'],['faceCount',group.faceCount??'','number']]){
       const input=el('input');
       input.name=name;input.type=kind;input.value=value;
       input.setAttribute('aria-label',projectTypes[group.type]+' '+name);
-      if(kind==='number'){input.min='0';input.step=name==='count'?'1':'0.01';}
+      if(kind==='number'){input.min=name==='faceCount'?'1':'0';input.step=name==='lengthKm'?'0.01':'1';}
+      if(name==='faceCount'){
+        const count=row.querySelector('[name=count]');
+        count.oninput=()=>{input.placeholder=group.type==='wind'&&Number(count.value)===27?'3':'1';};
+        count.oninput();
+      }
       row.insertCell().append(input);
     }
     return row;
@@ -80,7 +85,8 @@ function readProject(){
   const rows=Array.from($('projectUnits').rows);
   const units=intake.groups.map((group,index)=>{
     const row=rows[index],rawLength=row.querySelector('[name=lengthKm]').value;
-    return {...group,count:Number(row.querySelector('[name=count]').value),prefix:row.querySelector('[name=prefix]').value,
+    const faceCount=row.querySelector('[name=faceCount]').value;
+    return {...group,faceCount:faceCount?Number(faceCount):undefined,count:Number(row.querySelector('[name=count]').value),prefix:row.querySelector('[name=prefix]').value,
       lengthKm:rawLength===''?null:Number(rawLength),aggregate:row.querySelector('[name=aggregate]')?.checked??false};
   }).filter(group=>group.count!==0);
   return {version:1,kind:'project-brief',name:$('projectName').value,description:$('projectText').value,
@@ -152,7 +158,7 @@ function refreshProjectNotice(){
   const units=[...new Set(ui.graph.nodes.map(node=>node.unit).filter(Boolean))];
   const scope=$('unitScope');
   scope.hidden=!units.length;
-  scope.replaceChildren(new Option('全项目网络',''),...units.map(id=>new Option(id+' 单位工程',id)));
+  scope.replaceChildren(new Option('全项目网络',''),...units.map(id=>new Option(id+' · '+projectTypes[ui.graph.nodes.find(n=>n.unit===id).unitType],id)));
   scope.value=ui.unit??'';
   const scoped=ui.graph.nodes.filter(node=>!ui.unit||node.unit===ui.unit);
   const missing=scoped.filter(node=>node.kind!=='milestone'&&node.duration===undefined).length;
@@ -165,17 +171,17 @@ function refreshProjectNotice(){
     if(project?.foundation==='unknown')warnings.push('基础型式待确认');
     if(project?.lineMethod==='unknown')warnings.push('线路型式待确认');
     if(project?.units.some(unit=>unit.aggregate))warnings.push('总体模块划分待确认');
-    notice.textContent=(ui.summary?'点击模块进入单位工程。':ui.unit?'单位工程内部网络，跨模块关系见全项目。':'')+
+    notice.textContent=(ui.summary?(ui.relations?'按专业查看实际衔接和受电条件。':'工作面按专业独立编号。点击一行查看工序。'):ui.unit?'单位工程内部网络，跨专业关系见全项目。':
+      ui.network?.faces?'按工作面合并相同工序，仅供读图。选中工序可定位到具体机组。':'')+
       (project?'模板前置关系待核对。':'')+(missing?' '+missing+' 道工期待填写，未计算总工期与关键线路。':'')+
       (estimated?' '+estimated+' 道工期为占位值。':'')+warnings.join('，');
-    if(ui.unit&&ui.drill?.units.includes(ui.unit))notice.textContent+=' 当前重复组共 '+ui.drill.units.length+' 个实例，可通过单位工程下拉框切换。';
+    if(ui.unit&&ui.drill?.units.includes(ui.unit))notice.textContent=ui.drill.label+'　'+(ui.drill.range||ui.unit)+'　·　当前 '+ui.unit+'　'+notice.textContent;
   }
 }
 $('unitScope').onchange=()=>run(async()=>{
   ui.selected=null;
   const unit=$('unitScope').value||null;
   await display(ui.graph,{unit,view:unit&&ui.view==='summary'?'logic':ui.view,fitView:true});
-  if(ui.unit){ui.zoom=1;frameZoom();}
 });
 document.addEventListener('griddraft:context-changed',refreshProjectNotice);
 document.addEventListener('griddraft:plan-opened',()=>{

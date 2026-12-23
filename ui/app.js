@@ -5,6 +5,22 @@ const ui={graph:null,file:null,previous:[],next:[],selected:null,list:'node',lin
 try{ui.motion=localStorage.getItem('griddraft-motion')!=='off';}catch{}
 const names={task:'工序',decision:'判断',milestone:'里程碑'};
 const api=window.grid;
+const workspace=document.querySelector('main');
+let syncHeads=()=>{};
+function showPanels(){
+  const board=!!(ui.network||ui.summary);
+  workspace.classList.toggle('network-board',board);
+  workspace.classList.toggle('wide-sheet',board&&!!ui.wide);
+  workspace.classList.toggle('no-props',board&&!ui.props);
+  $('closeProps').hidden=!board;
+  $('showProps').hidden=!board;
+  $('showProps').setAttribute('aria-pressed',String(!!ui.props&&!ui.wide));
+  $('focusSheet').hidden=!board||ui.timeline||ui.workTable;
+  $('focusSheet').setAttribute('aria-pressed',String(!!ui.wide));
+  $('focusSheet').textContent=ui.wide?'恢复侧栏':'展开画布';
+  $('largeType').hidden=!board||ui.timeline||ui.workTable;
+  $('objectsTitle').textContent=ui.network?'工序与工期':ui.summary?'工程分区':'节点与连线';
+}
 const blank=()=>({version:1,title:'未命名网络图',direction:'RIGHT',nodes:[],edges:[]});
 function el(tag,description,css){
   const value=document.createElement(tag);
@@ -35,8 +51,11 @@ function frameZoom(){
   svg.style.width=width+'px';svg.style.height=height+'px';
   $('stage').style.width=Math.ceil(width)+'px';$('stage').style.height=Math.ceil(height)+'px';
   $('zoom').textContent=(ui.zoom<.8?'缩略 · ':'')+(ui.zoom<.01?(ui.zoom*100).toFixed(2):Math.round(ui.zoom*100))+'%';
+  $('largeType').setAttribute('aria-pressed',String(!!ui.big));
+  syncHeads();
 }
 function zoomAt(value,x,y){
+  ui.big=false;
   const pane=$('canvas'),stage=$('stage');
   if(pane.hidden||!stage.firstElementChild)return;
   const bounds=pane.getBoundingClientRect(),before=stage.getBoundingClientRect();
@@ -46,7 +65,7 @@ function zoomAt(value,x,y){
   const after=stage.getBoundingClientRect();
   pane.scrollBy(after.left+(anchorX-before.left)*ui.zoom/previous-anchorX,after.top+(anchorY-before.top)*ui.zoom/previous-anchorY);
 }
-function readingScale(){return ui.view==='flow'?1.24:1;}
+function readingScale(){return ui.view==='flow'?1.24:ui.big?1.45:1;}
 function locateSelection(){
   if(!ui.selected||$('canvas').hidden)return;
   const {kind,id}=ui.selected,key=CSS.escape(String(id));
@@ -57,6 +76,9 @@ function locateSelection(){
   if(!target)return;
   if(ui.zoom<readingScale()){ui.zoom=readingScale();frameZoom();}
   target.scrollIntoView({block:'center',inline:'center'});
+  const gutter=Number($('stage').firstElementChild.dataset.gutter)||0;
+  if(gutter)$('canvas').scrollBy(-gutter*ui.zoom/2,0);
+  syncHeads();
 }
 function fit({readable=false}={}){
   const svg=$('stage').firstElementChild;
@@ -67,6 +89,7 @@ function fit({readable=false}={}){
   frameZoom();
   view.scrollTo(0,0);
   if(readable)locateSelection();
+  syncHeads();
 }
 function dataForSelection(){
   if(!ui.selected)return null;
@@ -76,6 +99,7 @@ function dataForSelection(){
 }
 function select(kind,id){
   ui.selected=id?{kind,id}:null;
+  if(ui.network&&id&&!ui.wide){ui.props=true;showPanels();}
   if(id&&kind!=='event'&&ui.list!==kind){ui.list=kind;$('find').value='';}
   paintSelection();
   renderList();
@@ -93,7 +117,8 @@ function paintSelection(){
   });
   $('timeline').querySelectorAll('.time-row[data-id]').forEach(row=>row.classList.toggle('selected',ui.selected?.kind==='node'&&row.dataset.id===ui.selected.id));
 }
-function refresh(){
+function refresh(keepInspector=false){
+  showPanels();
   $('title').textContent=ui.graph.title;
   $('direction').value=ui.graph.direction;
   $('undo').disabled=!ui.previous.length;$('redo').disabled=!ui.next.length;
@@ -104,36 +129,53 @@ function refresh(){
   for(const [id,view] of [['networkTime','time'],['networkLogic','logic'],['flowView','flow']])
     $(id).setAttribute('aria-pressed',String(ui.view===view&&!ui.timeline&&!ui.workTable));
   $('summaryView').hidden=!ui.graph.nodes.some(node=>node.unit);
-  $('summaryView').setAttribute('aria-pressed',String(ui.view==='summary'));
+  $('summaryView').setAttribute('aria-pressed',String(!!ui.summary&&!ui.relations));
   $('summaryBack').hidden=!ui.unit;
+  $('relations').hidden=!ui.summary?.faces?.length;
+  $('relations').setAttribute('aria-pressed',String(!!ui.relations));
+  $('foldUnits').hidden=!ui.faces||ui.workTable||ui.timeline;
+  $('foldUnits').textContent=ui.network?.faces?'逐台展开':'合并同工序';
+  $('foldUnits').setAttribute('aria-pressed',String(!!ui.network?.faces));
+  $('foldUnits').title='切换工作面合并读图与全部原始工序，计划数据保持不变';
   $('networkAuto').hidden=ui.timeline||ui.workTable;
   $('actualSize').hidden=ui.timeline||ui.workTable;
   $('present').hidden=!(ui.network||ui.summary)||ui.timeline||ui.workTable;
   $('flowMotion').hidden=!(ui.network||ui.summary)||ui.timeline||ui.workTable;
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
   $('stage').classList.toggle('motion-paused',!ui.motion);
-  for(const id of ['add','link','timelineView','workList','edgeList'])$(id).disabled=Boolean(ui.summary);
+  for(const id of ['add','link','edgeList'])$(id).disabled=Boolean(ui.summary||ui.network?.faces);
+  for(const id of ['timelineView','workList'])$(id).disabled=Boolean(ui.summary);
   $('canvas').hidden=ui.timeline||ui.workTable;$('timeline').hidden=!ui.timeline;$('workTable').hidden=!ui.workTable;
   for(const id of ['minus','plus','fit','zoom'])$(id).hidden=ui.timeline||ui.workTable;
-  $('exportNetworkData').hidden=!ui.network||ui.network.draft===true;
+  $('exportNetworkData').hidden=!ui.network||ui.network.draft===true||!!ui.network.faces;
   $('networkAudit').hidden=!ui.audit;
+  if(ui.audit){
+    const warn=ui.audit.status==='issues-found'||ui.audit.drawing?.ok===false||ui.audit.disconnected?.length>0;
+    $('networkAudit').textContent=warn?'校核 · 待复查':ui.audit.draft?'结构校核':'网络校核';
+    $('networkAudit').classList.toggle('audit-warn',!!warn);
+  }
   for(const id of ['direction','layout','cpm'])$(id).hidden=ui.view!=='flow'||ui.timeline||ui.workTable;
   if(!dataForSelection())ui.selected=null;
   if(ui.timeline)drawTimeline();
   if(ui.workTable)drawWorkTable();
-  renderList();inspector();paintSelection();
+  renderList();if(!keepInspector)inspector();paintSelection();
 }
-async function display(graph,{fresh=false,change=false,forceLayout=false,fitView=false,critical=ui.critical,timeline=ui.timeline,view=ui.view,workTable=ui.workTable,unit=fresh?null:ui.unit}={}){
+async function display(graph,{fresh=false,change=false,forceLayout=false,fitView=false,resizeOnly=false,critical=ui.critical,timeline=ui.timeline,view=ui.view,workTable=ui.workTable,unit=fresh?null:ui.unit,relations=false,fold=fresh?true:ui.fold!==false}={}){
   if(unit&&!graph.nodes.some(node=>node.unit===unit))unit=null;
   let result, analysisError;
+  if(fresh){ui.props=false;ui.big=false;ui.wide=false;}
+  const board=view!=='flow'&&!timeline;
+  workspace.classList.toggle('network-board',board);
+  workspace.classList.toggle('no-props',board&&!ui.props);
+  workspace.classList.toggle('wide-sheet',board&&!!ui.wide);
   const viewport={width:$('canvas').clientWidth||1000,height:$('canvas').clientHeight||650};
-  try{result=await api.draw(graph,{critical:critical||timeline,forceLayout,networkView:!timeline&&view!=='flow'?view:null,unit,viewport,animated:true});}
+  try{result=await api.draw(graph,{critical:critical||timeline,forceLayout,networkView:!timeline&&view!=='flow'?view:null,unit,viewport,animated:true,relations,fold:fold&&!workTable});}
   catch(error){
-    if(!['CYCLE','MISSING_DURATION','EMPTY_NETWORK'].includes(error.code))throw error;
+    if(!['CYCLE','MISSING_DURATION','EMPTY_NETWORK'].includes(error.code)){showPanels();throw error;}
     analysisError=error.message;
     critical=false;timeline=false;workTable=false;
     view=error.code==='MISSING_DURATION'?'logic':'flow';
-    result=await api.draw(graph,{forceLayout,unit,viewport,networkView:view==='logic'?'logic':null,animated:true});
+    result=await api.draw(graph,{forceLayout,unit,viewport,networkView:view==='logic'?'logic':null,animated:true,fold});
   }
   if(fresh){ui.previous=[];ui.next=[];ui.selected=null;ui.file=null;ui.link=null;changeDirty(false);}
   if(change){
@@ -144,6 +186,8 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   }
   ui.graph=result.graph;ui.analysis=result.analysis;ui.critical=critical;ui.timeline=timeline;ui.view=result.summary?'summary':view==='auto'?'logic':view;ui.unit=unit;
   ui.summary=result.summary||null;
+  ui.faces=result.faces||null;ui.fold=fold;ui.relations=!!ui.summary&&relations;
+  if(ui.summary||result.network?.faces){ui.list='node';ui.link=null;}
   ui.viewport=viewport;
   if(fresh)ui.drill=null;
   if(fresh)document.dispatchEvent(new Event('griddraft:plan-opened'));
@@ -152,13 +196,20 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   ui.workTable=workTable&&Boolean(ui.network);
   const parsed=new DOMParser().parseFromString(result.svg,'image/svg+xml');
   if(parsed.documentElement.localName!=='svg')throw Error('绘图引擎返回了无效的 SVG。');
-  $('stage').replaceChildren(document.importNode(parsed.documentElement,true));
-  refresh();
+  const svg=document.importNode(parsed.documentElement,true);
+  $('stage').replaceChildren(svg);
+  syncHeads=GridReader.freeze(svg,canvas);
+  GridReader.sections(svg,$('sectionScope'),id=>{
+    select('node',id);locateSelection();canvas.focus({preventScroll:true});
+  });
+  if(ui.workTable||ui.timeline)$('sectionScope').hidden=true;
+  refresh(resizeOnly);
   document.dispatchEvent(new Event('griddraft:context-changed'));
   if(fresh||fitView)fit({readable:true});else frameZoom();
-  const count=ui.summary?ui.summary.sourceNodeCount+' 个源节点 → '+ui.summary.nodes.length+' 个汇总节点 · 点击模块进入详细网络':ui.network?ui.network.events.length+' 个事件 · '+ui.network.arrows.filter(a=>a.kind==='activity').length+
+  const count=ui.summary?ui.summary.sourceNodeCount+' 个源节点 · '+ui.summary.faces.length+' 组工作面与专业 · 点击查看工序':ui.network?.faces?
+    '全场 '+ui.network.sourceActivities+' 道工作 · 合并显示 '+ui.network.arrows.filter(a=>a.kind==='activity').length+' 道 · 双代号按当前图编号':ui.network?ui.network.events.length+' 个事件 · '+ui.network.arrows.filter(a=>a.kind==='activity').length+
     ' 道工作 · '+ui.network.arrows.filter(a=>a.kind==='dummy').length+' 条虚工作':ui.graph.nodes.length+' 个节点 · '+ui.graph.edges.length+' 条连线';
-  say(analysisError || count+(ui.analysis?' · 逻辑工期 '+ui.analysis.duration+' 天':''),Boolean(analysisError));
+  say(analysisError || count+(ui.analysis?' · 逻辑工期 '+ui.analysis.duration+' 天':ui.network?.draft?' · '+(ui.network.originalMissing??ui.network.missing)+' 道工期待填':''),Boolean(analysisError));
 }
 async function edit(operations){await display(await api.edit(ui.graph,operations),{change:true});}
 function renderList(){
@@ -167,24 +218,45 @@ function renderList(){
   $('edgeList').setAttribute('aria-pressed',String(ui.list==='edge'));
   const find=$('find').value.trim().toLowerCase();
   if(ui.summary){
-    const modules=ui.summary.nodes.filter(node=>node.kind==='module'&&[node.label,...node.units].some(value=>value.toLowerCase().includes(find)));
+    const modules=(ui.relations?ui.summary.nodes.filter(n=>n.kind==='module'):ui.summary.faces).filter(node=>[node.label,...node.units].some(value=>value.toLowerCase().includes(find)));
     $('objects').replaceChildren(...modules.map(node=>{
-      const b=button(node.label,()=>run(()=>enterModule(node.id)),'object');
-      b.append(el('small',node.units[0]+(node.units.length>1?' … '+node.units.at(-1):'')+' · '+node.stepCount+' 道工序/个'));
+      const b=button(node.label,()=>run(()=>enterModule(node.id,find&&node.units.find(id=>id.toLowerCase()===find))),'object');
+      b.title=node.units.join('、');
+      b.append(el('small',(node.range??node.units.join('、'))+' · '+node.stepCount+' 道工序'));
       return b;
     }));
     return;
   }
-  const visible=new Set(ui.graph.nodes.filter(node=>!ui.unit||node.unit===ui.unit).map(node=>node.id));
+  const folded=ui.network?.faces;
+  const reps=new Map(folded?.map(f=>[f.units[0],f]));
+  const visible=new Set(ui.graph.nodes.filter(node=>(!ui.unit||node.unit===ui.unit)&&
+    (!folded||!node.unit||reps.has(node.unit))).map(node=>node.id));
+  if(folded&&find){
+    const targets=ui.graph.nodes.filter(n=>n.unit&&!visible.has(n.id)&&
+      (n.id.toLowerCase().includes(find)||n.label.toLowerCase().includes(find))&&find.includes(n.unit.toLowerCase()));
+    if(targets.length){
+      $('objects').replaceChildren(...targets.map(n=>button(n.label,()=>run(()=>openInstance(n.unit,n.id)),'object')));
+      return;
+    }
+  }
   const items=(ui.list==='node'?ui.graph.nodes.filter(node=>visible.has(node.id)):
     ui.graph.edges.filter(edge=>visible.has(edge.from)&&visible.has(edge.to))).filter(n=>[n.id,n.label,n.from,n.to].some(v=>v?.toLowerCase().includes(find)));
   const scroll=$('objects').scrollTop;
+  const byTask=new Map(ui.network?.arrows.filter(a=>a.activityId).map(a=>[a.activityId,a]));
   $('objects').replaceChildren(...items.map(item=>{
     const kind=ui.list;
-    const b=button(item.label||(item.from+' → '+item.to),()=>{select(kind,item.id);locateSelection();},'object'+
+    const face=reps.get(item.unit);
+    const content=face&&item.label.startsWith(item.unit+' ')?item.label.slice(item.unit.length+1):item.label;
+    const b=button(content||(item.from+' → '+item.to),()=>{select(kind,item.id);locateSelection();},'object'+
       (ui.selected?.id===item.id&&ui.selected.kind===kind?' active':''));
     b.dataset.id=item.id;
-    b.append(el('small',item.id+(kind==='node'?' · '+names[item.kind]:'')));
+    const a=kind==='node'&&byTask.get(item.id);
+    if(a){
+      b.classList.add('work-item');
+      if(a.critical)b.classList.add('critical-item');
+      b.append(el('b',a.duration===undefined?'待填':a.duration+'天',a.duration===undefined?'unfilled':''));
+      b.append(el('small',(face?'工作面'+face.face+' · '+face.range:item.id)+'　'+a.from+'–'+a.to+(a.critical?' · 关键':'')));
+    }else b.append(el('small',item.id+(kind==='node'?' · '+names[item.kind]:'')));
     return b;
   }));
   $('objects').scrollTop=scroll;
@@ -201,8 +273,8 @@ function inspector(){
   if(!ui.graph)return;
   const selected=dataForSelection(),area=$('properties');
   if(ui.summary){
-    area.replaceChildren(el('h2','重复模块汇总'),el('p','结构、名称、工期、内部依赖及外部衔接相同的单位工程合并展示。点击模块进入代表工程，通过单位工程选择器切换其他实例。','aside-note'),
-      el('p','仅折叠显示，完整工序和关系均保存在源文件中。对外控制点按分段保留；工期和关键线路按源网络计算。','aside-note'));
+    area.replaceChildren(el('h2','工作面总览'),el('p','每个专业独立编号。点选一行查看共用工序，具体机位可在单位工程中切换。','aside-note'),
+      el('p','分组仅用于阅读。逐台工期、前置关系、资源和费用仍按原计划计算。','aside-note'));
     return;
   }
   const form=el('form');
@@ -215,6 +287,24 @@ function inspector(){
     return;
   }
   const kind=ui.selected.kind;
+  if(ui.network?.faces&&kind==='node'){
+    const face=ui.network.faces.find(f=>f.units.includes(selected.unit));
+    const shared=face?.units.length>1;
+    const title=shared&&selected.label.startsWith(selected.unit+' ')?selected.label.slice(selected.unit.length+1):selected.label;
+    area.replaceChildren(el('h2',face?.label||'全场控制点'),el('p',title));
+    if(face){
+      if(shared)area.append(el('p','单'+face.measure+'工期　'+(selected.duration===undefined?'待填':selected.duration+' 天'),'aside-note'));
+      const chooser=el('select');chooser.id='faceMember';
+      for(const id of face.units)chooser.add(new Option(id,id));
+      chooser.value=selected.unit;
+      area.append(el('p',face.range+' · '+face.quantity+'，选择具体对象后再编辑。','aside-note'),chooser,
+        button('定位并编辑',()=>run(()=>openInstance(chooser.value,chooser.value===selected.unit?selected.id:chooser.value+selected.id.slice(selected.unit.length))),'primary'));
+    }
+    const links=GridReader.connections($('stage').firstElementChild,selected.id,id=>{select('node',id);locateSelection();});
+    if(links)area.append(el('p','沿网络箭线定位','aside-note'),links);
+    area.append(el('p','当前为工作面合并读图。展开可查看全场原始编号。','aside-note'),button('逐台展开',()=>$('foldUnits').click()));
+    return;
+  }
   if(kind==='event'){
     area.replaceChildren(el('h2','事件 '+selected.id),el('p',ui.network?.draft?'工期尚未补齐，事件时间待计算。':'最早发生 D'+selected.early+' · 最迟发生 D'+selected.late,'aside-note'));
     for(const milestone of selected.milestones)area.append(el('p',milestone.label,'aside-note'));
@@ -260,13 +350,20 @@ function inspector(){
     }else run(()=>edit([{op:'put-edge',edge:{...selected,label:values.label,from:values.from,to:values.to,lag:Number(values.lag)}}]));
   };
   area.replaceChildren(form);
+  if(kind==='node'&&ui.network){
+    const picker=GridReader.connections($('stage').firstElementChild,selected.id,id=>{
+      if(ui.workTable)$('workList').click();
+      select('node',id);locateSelection();canvas.focus({preventScroll:true});
+    });
+    if(picker)area.append(el('p','沿网络箭线定位','aside-note'),picker);
+  }
 }
 function drawWorkTable(){
   const region=$('workTable');
   if(!ui.network){region.replaceChildren();return;}
   const table=el('table',null,'work-grid');
   const header=table.createTHead().insertRow();
-  for (const text of ['工作代号','工作名称','类型','持续时间','ES','EF','TF','FF']) header.append(el('th',text));
+  for (const text of ['工作代号','工作名称','类型','持续时间','ES','EF','LS','LF','TF','FF']) header.append(el('th',text));
   const body=table.createTBody();
   for(const arc of ui.network.arrows.slice().sort((a,b)=>a.from-b.from||a.to-b.to)){
     const row=body.insertRow();
@@ -275,10 +372,11 @@ function drawWorkTable(){
     const name=row.insertCell();
     if(arc.activityId)name.append(button(arc.label,()=>select('node',arc.activityId)));
     else name.textContent=arc.label;
-    for(const value of [{activity:'工作',lag:'时滞',dummy:'虚工作'}[arc.kind],arc.duration??'待填写',arc.earlyStart,arc.earlyFinish,arc.totalFloat,arc.freeFloat])
+    const lf=ui.network.events.find(e=>e.id===arc.to)?.late;
+    for(const value of [{activity:'工作',lag:'时滞',dummy:'虚工作'}[arc.kind],arc.duration??'待填写',arc.earlyStart,arc.earlyFinish,lf===undefined?undefined:lf-arc.duration,lf,arc.totalFloat,arc.freeFloat])
       row.insertCell().textContent=value??'—';
   }
-  region.replaceChildren(el('p','ES / EF：最早开始、完成；TF：总时差；FF：按当前双代号箭头事件计算的自由时差，与时标图波形一致。','aside-note'),table);
+  region.replaceChildren(el('p','单位为逻辑日。ES / EF 是最早开始和完成，LS / LF 是最迟开始和完成，TF 为总时差，FF 为双代号自由时差。','aside-note'),table);
 }
 function drawTimeline(){
   const area=$('timeline'),analysis=ui.analysis;
@@ -286,10 +384,15 @@ function drawTimeline(){
   if(!analysis){area.replaceChildren(el('p','请录入工期后重新计算。','aside-note'));return;}
   const board=el('div',null,'time-grid'),head=el('div',null,'time-row time-head');
   const axis=el('div',null,'time-axis time-track');
-  for(let i=0;i<=5;i++)axis.append(el('span','D'+Math.round(analysis.duration*i/5)));
+  const intervals=analysis.duration?Math.min(5,analysis.duration*2):0;
+  for(let i=0;i<=intervals;i++){
+    const day=intervals?Math.round(analysis.duration*i/intervals*2)/2:0;
+    const tick=el('span','D'+day);tick.style.left=(100*day/(analysis.duration||1))+'%';
+    tick.style.transform='translateX('+(i===0?0:i===intervals?-100:-50)+'%)';axis.append(tick);
+  }
   head.append(el('span','工序 / 逻辑开完工'),axis);board.append(head);
   const nodes=new Map(ui.graph.nodes.map(n=>[n.id,n]));
-  const total=Math.max(1,analysis.duration);
+  const total=analysis.duration||1;
   for(const row of analysis.nodes){
     const task=nodes.get(row.id);
     const line=el('div',null,'time-row');line.dataset.id=row.id;
@@ -342,15 +445,20 @@ function pickConnection(id){
   run(async()=>{await edit([{op:'put-edge',edge}]);select('edge',edge.id);});
 }
 const canvas=$('canvas');
-async function enterModule(id){
-  const module=ui.summary?.nodes.find(node=>node.id===id);
+canvas.addEventListener('scroll',()=>syncHeads(),{passive:true});
+async function openInstance(unit,id){
+  ui.selected=null;$('find').value='';
+  await display(ui.graph,{unit,view:'logic',timeline:false,workTable:false,fitView:true});
+  if(id){select('node',id);locateSelection();}
+}
+async function enterModule(id,preferred){
+  const module=ui.summary?.faces.find(node=>node.id===id)??ui.summary?.nodes.find(node=>node.id===id);
   if(!module?.units.length)return;
-  ui.drill={units:module.units.slice(),stage:module.stage,stageCount:module.stageCount};
-  ui.selected=null;
-  await display(ui.graph,{unit:module.units[0],view:'logic',timeline:false,workTable:false,fitView:true});
-  ui.zoom=1;frameZoom();
+  ui.drill={units:module.units.slice(),label:module.label,range:module.range,stage:module.stage,stageCount:module.stageCount};
+  ui.selected=null;$('find').value='';
+  await display(ui.graph,{unit:preferred||module.units[0],view:'logic',timeline:false,workTable:false,fitView:true});
   const first=module.sourceIds.find(id=>ui.graph.nodes.find(node=>node.id===id)?.unit===ui.unit);
-  if(first){select('node',first);locateSelection();}
+  if(first){ui.selected={kind:'node',id:first};refresh();locateSelection();}
 }
 canvas.onpointerdown=event=>{
   if(ui.busy||!ui.graph||event.button!==0)return;
@@ -397,7 +505,7 @@ function endPointer(event){
 canvas.onpointerup=endPointer;canvas.onpointercancel=endPointer;
 canvas.ondblclick=event=>{
   if(ui.zoom<readingScale()){zoomAt(readingScale(),event.clientX,event.clientY);return;}
-  if(!ui.summary&&!event.target.closest('[data-node],[data-edge],[data-event],[data-activity]')&&ui.graph)newNode(coordinates(event));
+  if(!ui.summary&&!ui.network?.faces&&!event.target.closest('[data-node],[data-edge],[data-event],[data-activity]')&&ui.graph)newNode(coordinates(event));
 };
 canvas.addEventListener('wheel',event=>{
   if(!(event.ctrlKey||event.metaKey))return;
@@ -408,6 +516,11 @@ canvas.addEventListener('keydown',event=>{
   if(module&&['Enter',' '].includes(event.key)){event.preventDefault();run(()=>enterModule(module.dataset.module));}
 });
 $('summaryView').onclick=$('summaryBack').onclick=()=>run(()=>display(ui.graph,{unit:null,view:'summary',timeline:false,workTable:false,fitView:true}));
+$('relations').onclick=()=>run(()=>display(ui.graph,{unit:null,view:'summary',relations:!ui.relations,fitView:true}));
+$('foldUnits').onclick=()=>run(async()=>{
+  ui.selected=null;ui.props=false;$('find').value='';
+  await display(ui.graph,{unit:null,fold:!ui.network?.faces,fitView:true});
+});
 $('find').oninput=renderList;
 for(const kind of ['node','edge'])$(kind+'List').onclick=()=>{ui.list=kind;renderList();};
 $('add').onclick=()=>newNode();$('cancelAdd').onclick=()=>$('nodeDialog').close();
@@ -423,9 +536,38 @@ $('reference').onclick=()=>run(async()=>{if(guard())await display(await api.refe
 $('networkAudit').onclick=()=>{
   const report=ui.audit;if(!report)return;
   const body=$('auditResult');
-  body.replaceChildren(el('strong',(report.status==='checks-passed'?'已通过 ':'存在问题 · ')+report.checks.filter(c=>c.ok).length+'/'+report.checks.length+' 项检查'),
-    el('p','计算工期 '+report.duration+' 天 · '+report.activities+' 道工作 · '+report.dummyWork+' 条虚工作 · 已合并 '+report.compactedJunctions+' 个冗余中间事件'));
+  body.replaceChildren(el('strong',(report.draft?'结构初稿':'计算与逻辑')+'　'+(report.status!=='issues-found'?'已通过 ':'存在问题 · ')+report.checks.filter(c=>c.ok).length+'/'+report.checks.length+' 项检查'),
+    el('p',(report.draft?report.missing.length+' 道工期待填':'计算工期 '+report.duration+' 天')+' · '+report.activities+' 道工作 · '+report.dummyWork+' 条虚工作 · 略去 '+report.redundantLinks+' 条重复前置关系'));
+  if(ui.network?.faces)body.append(el('p','计算与逻辑核对全场原图。图面检查对应当前工作面合并读图。','aside-note'));
   for(const check of report.checks)body.append(el('p',(check.ok?'✓ ':'✕ ')+check.label,check.ok?'audit-pass':'error'));
+  const drawing=report.drawing;
+  if(drawing){
+    body.append(el('h3',(drawing.view==='time'?'时标图':'结构图')+'图面　'+drawing.checks.filter(c=>c.ok).length+'/'+drawing.checks.length+' 项通过'));
+    for(const check of drawing.checks){
+      const row=el('p',(check.ok?'✓ ':'需复核 · ')+check.label+(check.ok?'':'（'+check.count+'）'),check.ok?'sheet-pass':'error');
+      for(const item of drawing.findings.filter(f=>f.check===check.id)){
+        const work=item.work||(ui.network.arrows.find(a=>a.id===item.ref)?.from);
+        if(work)row.append(button(item.pair+' '+item.label,()=>{
+          $('auditDialog').close();if(ui.workTable)$('workList').click();
+          select(item.work?'node':'event',work);locateSelection();
+        }));
+      }
+      body.append(row);
+    }
+    body.append(el('p',drawing.note,'aside-note'));
+  }
+  const followUp=[...new Set([...report.missing,...report.disconnected])];
+  if(followUp.length){
+    body.append(el('h3','待填或未连接的工作 · '+followUp.length));
+    const links=el('div',null,'audit-links');
+    for(const id of followUp)links.append(button(id,()=>{
+      $('auditDialog').close();
+      const node=ui.graph.nodes.find(n=>n.id===id);
+      if(ui.network?.faces&&node?.unit)return run(()=>openInstance(node.unit,id));
+      select('node',id);locateSelection();
+    }));
+    body.append(links);
+  }
   for(const note of report.notes)body.append(el('p',note,'aside-note'));
   $('auditDialog').showModal();
 };
@@ -459,7 +601,7 @@ async function present(){
   }catch(error){dialog.close();throw error;}
 }
 $('present').onclick=()=>run(present);
-$('export').onclick=()=>run(async()=>{if(ui.graph&&await api.svg(ui.graph,ui.view==='flow'?ui.critical:ui.view,ui.unit))say('SVG 已导出。');});
+$('export').onclick=()=>run(async()=>{if(ui.graph&&await api.svg(ui.graph,ui.view==='flow'?ui.critical:ui.view,ui.unit,!!ui.network?.faces,ui.relations))say('SVG 已导出。');});
 $('exportNetworkData').onclick=()=>run(async()=>{if(await api.networkData(ui.graph,ui.unit))say('双代号事件 JSON 已导出。');});
 for(const [id,view] of [['networkTime','time'],['networkLogic','logic'],['flowView','flow']])
   $(id).onclick=()=>run(()=>display(ui.graph,{view,fitView:true,timeline:false,workTable:false}));
@@ -467,9 +609,13 @@ $('workList').onclick=()=>run(()=>display(ui.graph,{view:ui.view==='flow'?'time'
 $('layout').onclick=()=>run(()=>display({...ui.graph,direction:$('direction').value},{forceLayout:true,fitView:true,change:true}));
 $('cpm').onclick=()=>run(()=>display(ui.graph,{critical:!ui.critical,timeline:false}));
 $('timelineView').onclick=()=>run(()=>display(ui.graph,{timeline:!ui.timeline,workTable:false,fitView:true}));
-$('fit').onclick=()=>fit();
+$('showProps').onclick=()=>{ui.props=ui.wide||!ui.props;ui.wide=false;showPanels();};
+$('closeProps').onclick=()=>{ui.props=false;showPanels();};
+$('focusSheet').onclick=()=>{ui.wide=!ui.wide;showPanels();fit({readable:true});};
+$('fit').onclick=()=>{ui.big=false;fit();};
 $('actualSize').onclick=()=>zoomAt(1);
-$('networkAuto').onclick=()=>fit({readable:true});
+$('networkAuto').onclick=()=>{ui.big=false;fit({readable:true});};
+$('largeType').onclick=()=>{ui.big=!ui.big;fit({readable:true});};
 $('flowMotion').onclick=()=>{
   ui.motion=!ui.motion;$('stage').classList.toggle('motion-paused',!ui.motion);
   $('flowMotion').setAttribute('aria-pressed',String(ui.motion));
@@ -482,7 +628,7 @@ new ResizeObserver(()=>{
     if(ui.busy||!['time','logic'].includes(ui.view)||ui.timeline||ui.workTable||!ui.graph||!ui.viewport)return;
     const canvas=$('canvas');
     if(Math.abs(canvas.clientWidth-ui.viewport.width)<60&&Math.abs(canvas.clientHeight-ui.viewport.height)<60)return;
-    run(()=>display(ui.graph,{fitView:true}));
+    run(()=>display(ui.graph,{fitView:true,resizeOnly:true}));
   },450);
 }).observe($('canvas'));
 for(const [id,gain] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>zoomAt(ui.zoom*gain);
@@ -499,6 +645,7 @@ function history(from,to){
 $('undo').onclick=()=>history(ui.previous,ui.next);$('redo').onclick=()=>history(ui.next,ui.previous);
 document.addEventListener('keydown',e=>{
   if($('reader').open)return;
+  if(e.key==='F8'&&!$('focusSheet').hidden&&!document.querySelector('dialog[open]')){e.preventDefault();$('focusSheet').click();return;}
   if(e.key==='F6'&&!$('present').hidden&&!document.querySelector('dialog[open]')){e.preventDefault();$('present').click();return;}
   if(!(e.ctrlKey||e.metaKey))return;
   const k=e.key.toLowerCase();
