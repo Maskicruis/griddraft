@@ -442,8 +442,12 @@ async function run(){
     await page.locator('#xlsxExport').click();await page.locator('#xlsxDialog').waitFor();await page.locator('#xlsxStart').fill('2027-04-01');
     await page.locator('#xlsxPlanTitle').fill('中车扶余二号EPC项目进度计划0825');await page.locator('#xlsxFilename').fill('中车扶余二号EPC项目进度计划0825.xlsx');
     await page.screenshot({path:path.join(output,'27-Excel进度计划导出.png')});await page.locator('#xlsxClose').click();
-    await page.locator('#networkLogic').click();
-    await page.waitForFunction(()=>document.querySelector('#stage svg > title').textContent.endsWith('双代号网络图'));
+    await page.evaluate(async()=>{
+      const pendingResize=display(ui.graph,{fitView:true,resizeOnly:true});
+      $('networkLogic').click();
+      await pendingResize;
+    });
+    await page.waitForFunction(()=>!ui.busy&&document.querySelector('#stage svg > title').textContent.endsWith('双代号网络图'));
     await page.screenshot({path:path.join(output,'02-双代号结构.png')});
     await page.locator('#workList').click();
     await page.locator('#workTable tbody button').first().waitFor();

@@ -6,7 +6,7 @@ try{ui.motion=localStorage.getItem('griddraft-motion')!=='off';}catch{}
 const names={task:'工序',decision:'判断',milestone:'里程碑'};
 const api=window.grid;
 const workspace=document.querySelector('main');
-let syncHeads=()=>{};
+let syncHeads=()=>{},drawingRevision=0;
 function showPanels(){
   const board=!!(ui.network||ui.summary);
   workspace.classList.toggle('network-board',board);
@@ -32,6 +32,7 @@ function button(text,action,css){const b=el('button',text,css);b.type='button';b
 function say(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 async function run(action){
   if(ui.busy)return;
+  ++drawingRevision;
   ui.busy=true;
   $('canvas').setAttribute('aria-busy','true');
   try{await action();}
@@ -161,6 +162,7 @@ function refresh(keepInspector=false){
   renderList();if(!keepInspector)inspector();paintSelection();
 }
 async function display(graph,{fresh=false,change=false,forceLayout=false,fitView=false,resizeOnly=false,critical=ui.critical,timeline=ui.timeline,view=ui.view,workTable=ui.workTable,unit=fresh?null:ui.unit,relations=false,fold=fresh?true:ui.fold!==false}={}){
+  const revision=++drawingRevision;
   if(unit&&!graph.nodes.some(node=>node.unit===unit))unit=null;
   let result, analysisError;
   if(fresh){ui.props=false;ui.big=false;ui.wide=false;}
@@ -171,12 +173,18 @@ async function display(graph,{fresh=false,change=false,forceLayout=false,fitView
   const viewport={width:$('canvas').clientWidth||1000,height:$('canvas').clientHeight||650};
   try{result=await api.draw(graph,{critical:critical||timeline,forceLayout,networkView:!timeline&&view!=='flow'?view:null,unit,viewport,animated:true,relations,fold:fold&&!workTable});}
   catch(error){
+    if(resizeOnly){
+      if(revision===drawingRevision)say(error.message,true);
+      return;
+    }
     if(!['CYCLE','MISSING_DURATION','EMPTY_NETWORK'].includes(error.code)){showPanels();throw error;}
     analysisError=error.message;
     critical=false;timeline=false;workTable=false;
     view=error.code==='MISSING_DURATION'?'logic':'flow';
     result=await api.draw(graph,{forceLayout,unit,viewport,networkView:view==='logic'?'logic':null,animated:true,fold});
   }
+  // A delayed resize result must never overwrite a newer view or interrupt a drag.
+  if(resizeOnly&&(drawingRevision!==revision||ui.pointer||ui.busy||ui.graph!==graph))return;
   if(fresh){ui.previous=[];ui.next=[];ui.selected=null;ui.file=null;ui.link=null;changeDirty(false);}
   if(change){
     ui.previous.push(ui.graph);
@@ -628,7 +636,8 @@ new ResizeObserver(()=>{
     if(ui.busy||!['time','logic'].includes(ui.view)||ui.timeline||ui.workTable||!ui.graph||!ui.viewport)return;
     const canvas=$('canvas');
     if(Math.abs(canvas.clientWidth-ui.viewport.width)<60&&Math.abs(canvas.clientHeight-ui.viewport.height)<60)return;
-    run(()=>display(ui.graph,{fitView:true,resizeOnly:true}));
+    // Keep navigation available while the background worker recalculates spacing.
+    display(ui.graph,{fitView:true,resizeOnly:true}).catch(error=>say(error.message,true));
   },450);
 }).observe($('canvas'));
 for(const [id,gain] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>zoomAt(ui.zoom*gain);
